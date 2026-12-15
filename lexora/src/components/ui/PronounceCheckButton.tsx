@@ -17,16 +17,22 @@ type CheckState =
 
 /**
  * "Say it" pronunciation check: records one utterance via the browser
- * speech recogniser and compares it to the term. Renders nothing where
- * speech recognition is unsupported. Feedback is advisory only — it
- * never touches review schedules.
+ * speech recogniser and compares it to the term. Stays visible in
+ * browsers without speech recognition (e.g. Firefox) but explains
+ * itself on click instead of silently vanishing. Feedback is advisory
+ * only — it never touches review schedules.
  */
 export function PronounceCheckButton({ term }: PronounceCheckButtonProps) {
   const [state, setState] = useState<CheckState>({ kind: 'idle' });
 
-  if (!isSpeechRecognitionSupported()) return null;
-
   async function handleCheck() {
+    if (!isSpeechRecognitionSupported()) {
+      setState({
+        kind: 'error',
+        message: 'Speaking practice needs Chrome or Edge — this browser has no speech recognition.',
+      });
+      return;
+    }
     setState({ kind: 'listening' });
     try {
       const transcript = await listenOnce();
