@@ -4,6 +4,8 @@ import { Button } from '../ui/Button';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
+  /** When this changes, a caught error clears (navigation retries). */
+  resetKey?: string;
 }
 
 interface ErrorBoundaryState {
@@ -27,6 +29,16 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     console.error('Lexora render error:', error);
   }
 
+  componentDidUpdate(prevProps: ErrorBoundaryProps): void {
+    if (this.state.error && prevProps.resetKey !== this.props.resetKey) {
+      this.setState({ error: null });
+    }
+  }
+
+  private handleRetry = (): void => {
+    this.setState({ error: null });
+  };
+
   private handleReload = (): void => {
     window.location.reload();
   };
@@ -42,11 +54,13 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
         <h2 className="mt-3 text-lg font-extrabold text-ink-primary">Something went wrong</h2>
         <p className="mt-2 text-sm leading-relaxed text-ink-secondary">
           A part of Lexora hit an unexpected error. Your saved words are still in this
-          browser — reloading will usually fix the display.
+          browser — try again, or reload if the problem persists.
         </p>
-        <p className="mt-3 font-mono text-xs break-all text-ink-muted">{this.state.error.message}</p>
-        <div className="mt-5 flex justify-center">
-          <Button variant="primary" icon={RotateCcw} onClick={this.handleReload}>
+        <div className="mt-5 flex flex-wrap justify-center gap-3">
+          <Button variant="primary" onClick={this.handleRetry}>
+            Try again
+          </Button>
+          <Button variant="secondary" icon={RotateCcw} onClick={this.handleReload}>
             Reload Lexora
           </Button>
         </div>

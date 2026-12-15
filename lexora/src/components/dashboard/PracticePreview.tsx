@@ -1,61 +1,60 @@
-import { Clock, Play } from 'lucide-react';
-import { Button } from '../ui/Button';
+import { ArrowRight } from 'lucide-react';
 import { practiceKindLabels } from '../../data/mockVocabulary';
 import type { PracticeScenario } from '../../types/vocabulary';
+import { Button } from '../ui/Button';
 
-export interface PracticePreviewProps {
+interface PracticePreviewProps {
   scenarios: PracticeScenario[];
+  /** Start the exercise this scenario describes, scoped to its words. */
+  onStart: (scenario: PracticeScenario) => void;
+  onOpenPractice: () => void;
 }
 
 /**
- * Preview of the upcoming Practice Centre. The exercises themselves arrive
- * in a later phase, so every action here is a disabled "Soon" button —
- * clearly not working functionality.
+ * Dashboard practice scenarios — each is a live, working entry point
+ * into the Practice Centre using the relevant exercise type and (when
+ * the scenario names a collection) only that collection's words.
  */
-export function PracticePreview({ scenarios }: PracticePreviewProps) {
+export function PracticePreview({ scenarios, onStart, onOpenPractice }: PracticePreviewProps) {
   return (
-    <section aria-label="Practice preview">
+    <section aria-labelledby="practice-scenarios-heading" className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-xl font-extrabold tracking-tight text-ink-primary">
-            Practice preview
+          <h2 id="practice-scenarios-heading" className="text-lg font-extrabold text-ink-primary">
+            Practice scenarios
           </h2>
-          <p className="mt-1 text-sm text-ink-secondary">
-            Contextual exercises using your own words are coming to the Practice Centre.
+          <p className="mt-0.5 text-sm text-ink-secondary">
+            Contextual exercises from your own words — pick one to start.
           </p>
         </div>
-        <span className="rounded-full bg-lexora-yellow-soft px-2.5 py-1 text-[11px] font-extrabold tracking-wide text-amber-ink uppercase">
-          Coming soon
-        </span>
+        <button
+          type="button"
+          onClick={onOpenPractice}
+          className="inline-flex items-center gap-1 text-sm font-bold text-lexora focus-visible:ring-2 focus-visible:ring-lexora focus-visible:outline-none"
+        >
+          Open Practice Centre <ArrowRight aria-hidden="true" className="size-4" />
+        </button>
       </div>
 
-      <div className="mt-4 divide-y divide-border-subtle overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-card">
+      <div className="grid gap-4 md:grid-cols-3">
         {scenarios.map((scenario) => (
-          <div
+          <article
             key={scenario.id}
-            className="flex flex-col gap-4 p-5 transition-colors hover:bg-lexora-bg/70 sm:flex-row sm:items-center sm:justify-between"
+            className="flex flex-col rounded-2xl border border-border-subtle bg-surface p-5 shadow-card"
           >
-            <div className="min-w-0">
-              <p className="flex flex-wrap items-center gap-2">
-                <span className="text-[11px] font-extrabold tracking-wider text-lexora uppercase">
-                  {practiceKindLabels[scenario.kind]}
-                </span>
-                <span aria-hidden="true" className="text-ink-muted">
-                  ·
-                </span>
-                <span className="inline-flex items-center gap-1 font-mono text-xs text-ink-muted tabular-nums">
-                  <Clock size={12} strokeWidth={2.5} aria-hidden="true" />
-                  {scenario.estimatedMinutes} min
-                </span>
-              </p>
-              <h3 className="mt-1.5 font-bold text-ink-primary">{scenario.title}</h3>
-              <p className="mt-0.5 text-sm text-ink-secondary">{scenario.description}</p>
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="font-extrabold text-ink-primary">{scenario.title}</h3>
+              <span className="shrink-0 rounded-full bg-lexora-soft px-2.5 py-1 text-xs font-extrabold tracking-wider text-lexora uppercase">
+                {practiceKindLabels[scenario.kind]}
+              </span>
             </div>
-
-            <Button variant="secondary" size="sm" icon={Play} soon className="shrink-0">
-              Start
-            </Button>
-          </div>
+            <p className="mt-2 flex-1 text-sm leading-relaxed text-ink-secondary">{scenario.description}</p>
+            <div className="mt-4">
+              <Button variant="secondary" size="sm" onClick={() => onStart(scenario)}>
+                Start practise
+              </Button>
+            </div>
+          </article>
         ))}
       </div>
     </section>

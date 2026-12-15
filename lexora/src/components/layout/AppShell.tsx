@@ -29,6 +29,12 @@ export function AppShell({
 }: AppShellProps) {
   return (
     <div className="min-h-screen bg-lexora-bg font-sans text-ink-primary lg:flex">
+      <a
+        href="#main-content"
+        className="sr-only z-50 rounded-xl bg-lexora px-4 py-2 text-sm font-bold text-white focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:outline-2 focus:outline-offset-2 focus:outline-lexora"
+      >
+        Skip to content
+      </a>
       <Sidebar
         activePage={activePage}
         onNavigate={onNavigate}
@@ -36,7 +42,7 @@ export function AppShell({
         collectionCount={collectionCount}
         streakDays={streakDays}
       />
-      <main className="min-w-0 flex-1">
+      <main id="main-content" tabIndex={-1} className="min-w-0 flex-1 focus:outline-none">
         <div className="mx-auto w-full max-w-6xl px-5 py-6 sm:px-8 sm:py-8">{children}</div>
       </main>
     </div>

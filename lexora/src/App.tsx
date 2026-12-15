@@ -1,31 +1,38 @@
 import { useEffect, useState } from 'react';
+import { AlertTriangle, Info, RefreshCw, X } from 'lucide-react';
 import { AppShell } from './components/layout/AppShell';
 import { ErrorBoundary } from './components/layout/ErrorBoundary';
 import { AddWordModal, type NewWordDraft } from './components/vocabulary/AddWordModal';
+import { ImportWordsModal } from './components/vocabulary/ImportWordsModal';
+import type { ImportRow } from './lib/importWords';
 import type { PageKey } from './components/layout/Sidebar';
 import {
   collections as seedCollections,
   getFeaturedWord,
-  getStreakDays,
   getVocabularyStats,
   practiceScenarios,
   sampleWords,
-  weeklyActivity,
 } from './data/mockVocabulary';
-import { clearState, loadState, saveState, streakFromLog } from './lib/persistence';
+import {
+  activeDayCount,
+  clearState,
+  dayKeyLocal,
+  loadState,
+  saveState,
+  serializeState,
+  STORAGE_KEY,
+  streakFromLog,
+} from './lib/persistence';
 import { applyRating, createReviewSchedule } from './lib/reviewScheduler';
-import type { ReviewLogEntry, ReviewOutcome, ReviewRating } from './types/review';
-import type { Collection, VocabularyWord } from './types/vocabulary';
+import type { ReviewLogEntry, ReviewOutcome, ReviewRating, ReviewSchedule } from './types/review';
+import type { Collection, PracticeScenario, VocabularyWord } from './types/vocabulary';
 import { CollectionsPage } from './pages/CollectionsPage';
 import { DashboardPage } from './pages/DashboardPage';
-import { PracticePage } from './pages/PracticePage';
+import { PracticePage, type PracticeMode } from './pages/PracticePage';
 import { ProgressPage } from './pages/ProgressPage';
 import { ReviewPage } from './pages/ReviewPage';
 import { VocabularyPage } from './pages/VocabularyPage';
 import { WordDetailPage } from './pages/WordDetailPage';
-
-const seedStreakDays = getStreakDays(weeklyActivity);
-const completedDaysThisWeek = weeklyActivity.filter((day) => day.completed).length;
 
 /**
  * Root component: owns which page is showing, the word list (with each
@@ -42,23 +49,117 @@ export default function App() {
   const [collections, setCollections] = useState(initialState?.collections ?? seedCollections);
   const [reviewLog, setReviewLog] = useState<ReviewLogEntry[]>(initialState?.reviewLog ?? []);
   const [selectedWordId, setSelectedWordId] = useState<string | null>(null);
+  const [pageBeforeWord, setPageBeforeWord] = useState<PageKey>('vocabulary');
+  const [saveFailed, setSaveFailed] = useState(false);
+  const [externalChange, setExternalChange] = useState(false);
+  const [sampleBannerDismissed, setSampleBannerDismissed] = useState(false);
   const [vocabPreset, setVocabPreset] = useState<string | null>(null);
-  const [showAddWord, setShowAddWord] = useState(false);
+  const [wordModal, setWordModal] = useState<
+    | { mode: 'create'; defaultCollectionId?: string }
+    | { mode: 'edit'; wordId: string }
+    | null
+  >(null);
+  const [showImport, setShowImport] = useState(false);
+  /** Optional scoped review session (one word / one collection / flagged). */
+  const [reviewScope, setReviewScope] = useState<{ words: VocabularyWord[]; label: string } | null>(
+    null,
+  );
+  /** Optional scoped practice session (a scenario or one collection). */
+  const [practiceScope, setPracticeScope] = useState<{
+    words: VocabularyWord[];
+    mode: PracticeMode;
+    label?: string;
+    nonce: number;
+  } | null>(null);
 
   useEffect(() => {
-    saveState({ version: 1, words, collections, reviewLog });
+    const saved = saveState({ version: 1, words, collections, reviewLog });
+    // Report the outcome from a callback rather than synchronously in
+    // the effect body (react-hooks/set-state-in-effect).
+    const frame = requestAnimationFrame(() => setSaveFailed(!saved));
+    return () => cancelAnimationFrame(frame);
   }, [words, collections, reviewLog]);
+
+  // Multi-tab guard: another tab saving newer state means this tab's
+  // next save would silently overwrite it (last-writer-wins). Warn and
+  // let the user reload instead of clobbering.
+  useEffect(() => {
+    function onStorage(event: StorageEvent) {
+      if (event.key === STORAGE_KEY && event.newValue !== null) {
+        setExternalChange(true);
+      }
+    }
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
+  /** True while the library is still exactly the bundled sample set. */
+  const isSampleLibrary =
+    initialState === null &&
+    words.length > 0 &&
+    words.every((word) => sampleWords.some((sample) => sample.id === word.id));
 
   // Sample `now` once per render so every derived figure in this render
   // (due counts, session size, badges) agrees about the same instant.
   const renderNow = new Date();
   const stats = getVocabularyStats(words, renderNow);
-  const featuredWord = getFeaturedWord(words);
+  const featuredWord = getFeaturedWord(words, renderNow);
   const featuredCollectionName =
-    collections.find((collection) => collection.id === featuredWord.collectionId)?.name ?? '';
-  const streakDays = reviewLog.length > 0 ? streakFromLog(reviewLog, renderNow) : seedStreakDays;
+    collections.find((collection) => collection.id === featuredWord?.collectionId)?.name ?? '';
+  // Streak/activity always derive from the real review log (0 for a fresh
+  // library) — the same figures Learning Progress shows.
+  const streakDays = streakFromLog(reviewLog, renderNow);
+  const completedDaysThisWeek = activeDayCount(reviewLog, renderNow);
 
   const goToDashboard = () => setActivePage('dashboard');
+
+  /**
+   * Start a review session, optionally scoped to a word subset (a single
+   * word, one collection, or all flagged words). The session still only
+   * queues due + new cards within the scope; the scheduler is untouched.
+   */
+  function startReview(scopeWords?: VocabularyWord[], label?: string) {
+    setReviewScope(scopeWords ? { words: scopeWords, label: label ?? '' } : null);
+    setActivePage('review');
+  }
+
+  function startCollectionReview(collectionId: string) {
+    const collection = collections.find((candidate) => candidate.id === collectionId);
+    startReview(
+      words.filter((word) => word.collectionId === collectionId),
+      collection ? `Collection · ${collection.name}` : undefined,
+    );
+  }
+
+  function startFlaggedReview() {
+    startReview(
+      words.filter((word) => word.flagged),
+      'Flagged words',
+    );
+  }
+
+  function startPractice(scopeWords: VocabularyWord[], mode: PracticeMode, label?: string) {
+    setPracticeScope((previous) => ({
+      words: scopeWords,
+      mode,
+      label,
+      nonce: (previous?.nonce ?? 0) + 1,
+    }));
+    setActivePage('practice');
+  }
+
+  function startScenario(scenario: PracticeScenario) {
+    const modeByKind: Record<PracticeScenario['kind'], PracticeMode> = {
+      'scenario-quiz': 'choice',
+      'fill-in-the-blank': 'blank',
+      'word-arrangement': 'build',
+      'sentence-building': 'build',
+    };
+    const scopedWords = scenario.collectionId
+      ? words.filter((word) => word.collectionId === scenario.collectionId)
+      : words;
+    startPractice(scopedWords, modeByKind[scenario.kind], scenario.title);
+  }
 
   /**
    * Apply one flashcard self-rating through the pure scheduler and
@@ -84,6 +185,23 @@ export default function App() {
     return outcome;
   }
 
+  /**
+   * Undo the last rating: restore the word's pre-rating schedule and
+   * remove the most recent log entry for that word, so streaks and
+   * stats re-derive without the undone attempt.
+   */
+  function handleUndoReview(wordId: string, scheduleBefore: ReviewSchedule) {
+    setWords((previous) =>
+      previous.map((candidate) =>
+        candidate.id === wordId ? { ...candidate, schedule: scheduleBefore } : candidate,
+      ),
+    );
+    setReviewLog((previous) => {
+      const matchIndex = previous.findLastIndex((entry) => entry.wordId === wordId);
+      return matchIndex === -1 ? previous : previous.filter((_, index) => index !== matchIndex);
+    });
+  }
+
   /** Restore the original seed dataset (clears locally persisted state). */
   function resetDemoData() {
     clearState();
@@ -98,36 +216,107 @@ export default function App() {
     return `${slug}-${Date.now().toString(36)}`;
   }
 
-  function handleAddWord(draft: NewWordDraft) {
+  function handleAddWord(draft: NewWordDraft, options: { addAnother: boolean }) {
     const id = uniqueId(draft.term, words.map((word) => word.id));
     const newWord: VocabularyWord = {
       id,
       ...draft,
       schedule: createReviewSchedule(),
-      addedAt: new Date().toISOString().slice(0, 10),
+      addedAt: dayKeyLocal(new Date()),
     };
     setWords((previous) => [newWord, ...previous]);
-    setShowAddWord(false);
-    setSelectedWordId(id);
-    setActivePage('word');
+    if (!options.addAnother) {
+      setWordModal(null);
+      setSelectedWordId(id);
+      setActivePage('word');
+    }
+  }
+
+  /** Edit preserves id, schedule, addedAt, flag and confusingWith. */
+  function handleEditWord(wordId: string, draft: NewWordDraft) {
+    setWords((previous) =>
+      previous.map((word) => (word.id === wordId ? { ...word, ...draft } : word)),
+    );
+    setWordModal(null);
+  }
+
+  function handleImportWords(rows: ImportRow[], collectionId: string) {
+    const usedIds = new Set(words.map((word) => word.id));
+    const addedAt = dayKeyLocal(new Date());
+    const newWords: VocabularyWord[] = rows.map((row) => {
+      const id = uniqueId(row.term, [...usedIds]);
+      usedIds.add(id);
+      return {
+        id,
+        term: row.term,
+        phonetic: '',
+        partOfSpeech: 'noun',
+        definition: row.definition,
+        exampleSentence: row.exampleSentence,
+        synonyms: [],
+        collocations: [],
+        collectionId,
+        schedule: createReviewSchedule(),
+        addedAt,
+      };
+    });
+    setWords((previous) => [...newWords, ...previous]);
+    setShowImport(false);
+  }
+
+  function handleToggleFlagged(wordId: string) {
+    setWords((previous) =>
+      previous.map((word) =>
+        word.id === wordId ? { ...word, flagged: !word.flagged } : word,
+      ),
+    );
   }
 
   function handleDeleteWord(wordId: string) {
     setWords((previous) => previous.filter((word) => word.id !== wordId));
+    // History for a deleted word goes with it — Progress must not count
+    // reviews of words that no longer exist.
+    setReviewLog((previous) => previous.filter((entry) => entry.wordId !== wordId));
+    if (selectedWordId === wordId) setSelectedWordId(null);
     setActivePage('vocabulary');
+  }
+
+  function handleExportBackup() {
+    const blob = new Blob([serializeState({ version: 1, words, collections, reviewLog })], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `lexora-backup-${dayKeyLocal(new Date())}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function shortNameFor(name: string): string {
+    return name.length <= 20
+      ? name
+      : name
+          .split(/\s+/)
+          .map((part) => part[0]?.toUpperCase() ?? '')
+          .join('');
   }
 
   function handleCreateCollection(name: string, description: string) {
     const id = uniqueId(name, collections.map((collection) => collection.id));
-    const shortName =
-      name.length <= 20
-        ? name
-        : name
-            .split(/\s+/)
-            .map((part) => part[0]?.toUpperCase() ?? '')
-            .join('');
-    const collection: Collection = { id, name, shortName, description };
+    const collection: Collection = { id, name, shortName: shortNameFor(name), description };
     setCollections((previous) => [...previous, collection]);
+  }
+
+  /** Rename/re-describe a collection; its id (and every word's link) is unchanged. */
+  function handleUpdateCollection(collectionId: string, name: string, description: string) {
+    setCollections((previous) =>
+      previous.map((collection) =>
+        collection.id === collectionId
+          ? { ...collection, name, description, shortName: shortNameFor(name) }
+          : collection,
+      ),
+    );
   }
 
   function handleDeleteCollection(collectionId: string) {
@@ -142,8 +331,16 @@ export default function App() {
   }
 
   function handleOpenWord(wordId: string) {
+    setPageBeforeWord((previous) => (activePage === 'word' ? previous : activePage));
     setSelectedWordId(wordId);
     setActivePage('word');
+  }
+
+  /** Sidebar navigation: arriving at My Vocabulary without a preset
+   *  shows the whole library (a Collections preset never leaks in). */
+  function handleNavigate(page: PageKey) {
+    if (page === 'vocabulary') setVocabPreset(null);
+    setActivePage(page);
   }
 
   function handleViewCollection(collectionId: string) {
@@ -165,8 +362,12 @@ export default function App() {
         collections={collections}
         stats={stats}
         initialCollectionId={effectivePreset}
-        onAddWord={() => setShowAddWord(true)}
+        onAddWord={(collectionId) => setWordModal({ mode: 'create', defaultCollectionId: collectionId })}
         onOpenWord={handleOpenWord}
+        onEditWord={(wordId) => setWordModal({ mode: 'edit', wordId })}
+        onToggleFlagged={handleToggleFlagged}
+        onReviewFlagged={startFlaggedReview}
+        onImport={() => setShowImport(true)}
       />
     );
   }
@@ -182,8 +383,12 @@ export default function App() {
             scenarios={practiceScenarios}
             streakDays={streakDays}
             completedDaysThisWeek={completedDaysThisWeek}
-            daysThisWeek={weeklyActivity.length}
-            onBeginReview={() => setActivePage('review')}
+            daysThisWeek={7}
+            onBeginReview={() => startReview()}
+            onAddWord={() => setWordModal({ mode: 'create' })}
+            onOpenWord={handleOpenWord}
+            onOpenPractice={() => startPractice(words, 'choice')}
+            onStartScenario={startScenario}
           />
         );
       case 'vocabulary':
@@ -195,47 +400,161 @@ export default function App() {
             collectionName={
               collections.find((collection) => collection.id === selectedWord.collectionId)?.name
             }
-            onBack={() => setActivePage('vocabulary')}
-            onReview={() => setActivePage('review')}
+            onBack={() => setActivePage(pageBeforeWord === 'word' ? 'vocabulary' : pageBeforeWord)}
+            onReview={() => startReview([selectedWord], `“${selectedWord.term}”`)}
+            onEdit={() => setWordModal({ mode: 'edit', wordId: selectedWord.id })}
+            onToggleFlagged={() => handleToggleFlagged(selectedWord.id)}
             onDelete={() => handleDeleteWord(selectedWord.id)}
           />
         ) : (
           renderVocabulary()
         );
       case 'review':
-        return <ReviewPage words={words} onReview={handleReviewWord} onExit={goToDashboard} />;
+        return (
+          <ReviewPage
+            words={reviewScope?.words ?? words}
+            collections={collections}
+            scopeLabel={reviewScope?.label || undefined}
+            onReview={handleReviewWord}
+            onUndoReview={handleUndoReview}
+            onExit={goToDashboard}
+          />
+        );
       case 'collections':
         return (
           <CollectionsPage
             collections={collections}
             words={words}
             onCreateCollection={handleCreateCollection}
+            onUpdateCollection={handleUpdateCollection}
             onDeleteCollection={handleDeleteCollection}
             onViewWords={handleViewCollection}
             onOpenWord={handleOpenWord}
+            onReviewCollection={startCollectionReview}
+            onPracticeCollection={(collection) =>
+              startPractice(
+                words.filter((word) => word.collectionId === collection.id),
+                'choice',
+                collection.name,
+              )
+            }
           />
         );
       case 'practice':
-        return <PracticePage words={words} onExit={goToDashboard} />;
+        return (
+          <PracticePage
+            key={practiceScope?.nonce ?? 0}
+            words={practiceScope?.words ?? words}
+            initialMode={practiceScope?.mode ?? 'choice'}
+            scopeLabel={practiceScope?.label}
+            onExit={goToDashboard}
+            onAddWord={() => setWordModal({ mode: 'create' })}
+            onOpenWord={handleOpenWord}
+          />
+        );
       case 'progress':
-        return <ProgressPage stats={stats} reviewLog={reviewLog} onResetDemo={resetDemoData} />;
+        return (
+          <ProgressPage
+            stats={stats}
+            reviewLog={reviewLog}
+            words={words}
+            onResetDemo={resetDemoData}
+            onExportBackup={handleExportBackup}
+            onBeginReview={() => startReview()}
+          />
+        );
     }
   }
 
   return (
     <AppShell
       activePage={activePage}
-      onNavigate={setActivePage}
+      onNavigate={handleNavigate}
       stats={stats}
       collectionCount={collections.length}
       streakDays={streakDays}
     >
-      <ErrorBoundary>{renderPage()}</ErrorBoundary>
-      {showAddWord && (
+      {saveFailed && (
+        <p
+          role="alert"
+          className="mb-6 flex items-start gap-2 rounded-xl border border-lexora-error/40 bg-lexora-error-soft px-4 py-3 text-sm font-bold text-error-ink"
+        >
+          <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+          Changes can’t be saved in this browser right now (storage is full or blocked).
+          They will be lost when you close this tab — export a backup from Learning Progress.
+        </p>
+      )}
+      {externalChange && (
+        <p
+          role="alert"
+          className="mb-6 flex flex-wrap items-center gap-2 rounded-xl border border-lexora-error/40 bg-lexora-error-soft px-4 py-3 text-sm font-bold text-error-ink"
+        >
+          <AlertTriangle aria-hidden="true" className="size-4 shrink-0" />
+          Lexora was changed in another tab. Reload to see the latest words and reviews —
+          saving here would overwrite them.
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="inline-flex items-center gap-1 rounded-lg bg-surface px-2.5 py-1 text-xs font-extrabold text-lexora focus-visible:ring-2 focus-visible:ring-lexora focus-visible:outline-none"
+          >
+            <RefreshCw aria-hidden="true" className="size-3.5" /> Reload
+          </button>
+        </p>
+      )}
+      {isSampleLibrary && !sampleBannerDismissed && (
+        <p className="mb-6 flex items-start gap-2 rounded-xl border border-border-subtle bg-lexora-yellow-soft px-4 py-3 text-sm text-ink-primary">
+          <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-amber-ink" />
+          <span className="flex-1">
+            You’re exploring with Lexora’s sample words. Everything you add or review is saved
+            on this device; add your own words any time.
+          </span>
+          <button
+            type="button"
+            onClick={() => setSampleBannerDismissed(true)}
+            aria-label="Dismiss sample library notice"
+            className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-secondary transition-colors hover:text-ink-primary focus-visible:ring-2 focus-visible:ring-lexora focus-visible:outline-none"
+          >
+            <X aria-hidden="true" className="size-4" />
+          </button>
+        </p>
+      )}
+      <ErrorBoundary resetKey={activePage}>
+        {activePage === 'vocabulary' ? (
+          renderVocabulary()
+        ) : (
+          <>
+            {/* Keep My Vocabulary mounted (hidden) so its search/filter
+                state survives a trip to a word or another page. */}
+            <div hidden>{renderVocabulary()}</div>
+            {renderPage()}
+          </>
+        )}
+      </ErrorBoundary>
+      {wordModal && (
         <AddWordModal
+          key={wordModal.mode === 'edit' ? `edit-${wordModal.wordId}` : 'create'}
           collections={collections}
-          onClose={() => setShowAddWord(false)}
-          onSubmit={handleAddWord}
+          existingTerms={words.map((word) => ({ id: word.id, term: word.term, collectionId: word.collectionId }))}
+          initialWord={
+            wordModal.mode === 'edit'
+              ? words.find((word) => word.id === wordModal.wordId)
+              : undefined
+          }
+          defaultCollectionId={wordModal.mode === 'create' ? wordModal.defaultCollectionId : undefined}
+          onClose={() => setWordModal(null)}
+          onSubmit={(draft, options) =>
+            wordModal.mode === 'edit'
+              ? handleEditWord(wordModal.wordId, draft)
+              : handleAddWord(draft, options)
+          }
+        />
+      )}
+      {showImport && (
+        <ImportWordsModal
+          collections={collections}
+          existingTerms={words.map((word) => word.term)}
+          onClose={() => setShowImport(false)}
+          onImport={handleImportWords}
         />
       )}
     </AppShell>

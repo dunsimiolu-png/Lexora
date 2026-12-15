@@ -19,7 +19,7 @@ const RATING_META: {
     hint: 'Forgot',
     keyHint: RATING_KEYS.again,
     classes:
-      'border-lexora-error/30 bg-lexora-error-soft text-lexora-error hover:brightness-[0.97] focus-visible:outline-lexora-error',
+      'border-lexora-error/30 bg-lexora-error-soft text-error-ink hover:brightness-[0.97] focus-visible:outline-lexora-error',
   },
   {
     rating: 'hard',
@@ -43,7 +43,7 @@ const RATING_META: {
     hint: 'Recalled instantly',
     keyHint: RATING_KEYS.easy,
     classes:
-      'border-lexora-success/30 bg-lexora-success-soft text-lexora-success hover:brightness-[0.97] focus-visible:outline-lexora-success',
+      'border-lexora-success/30 bg-lexora-success-soft text-success-ink hover:brightness-[0.97] focus-visible:outline-lexora-success',
   },
 ];
 
@@ -76,7 +76,7 @@ export function RatingBar({ previews, onRate }: RatingBarProps) {
                 {meta.keyHint}
               </kbd>
             </span>
-            <span className="mt-0.5 block text-xs opacity-80">{meta.hint}</span>
+            <span className="mt-0.5 block text-xs">{meta.hint}</span>
             <span className="mt-1.5 block text-base font-bold">
               {previews[meta.rating].intervalLabel}
             </span>

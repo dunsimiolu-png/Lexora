@@ -10,8 +10,8 @@ import {
 import type { VocabularyStats } from '../../types/vocabulary';
 
 /** Pages reachable from the sidebar, plus the full-screen review session
- *  (Phase 5), which has no nav item — it is entered from the Dashboard.
- *  Collections/Practice/Progress still render Coming Soon placeholders. */
+ *  and the word detail page, which have no nav items of their own — they
+ *  are entered contextually (Word Detail counts as My Vocabulary active). */
 export type PageKey =
   | 'dashboard'
   | 'vocabulary'
@@ -44,15 +44,14 @@ export interface SidebarProps {
   streakDays: number;
 }
 
-/** Badge shown at the right of a nav item, or null for none. */
+/** Badge shown at the right of a nav item, or null for none. Practice has
+ *  no badge: its exercises are always available and unrelated to due counts. */
 function badgeFor(key: PageKey, stats: VocabularyStats, collectionCount: number): string | null {
   switch (key) {
     case 'vocabulary':
       return String(stats.totalWords);
     case 'collections':
       return String(collectionCount);
-    case 'practice':
-      return stats.dueCount > 0 ? String(stats.dueCount) : null;
     default:
       return null;
   }
@@ -66,7 +65,7 @@ export function Sidebar({
   streakDays,
 }: SidebarProps) {
   return (
-    <aside className="flex w-full shrink-0 flex-col border-b border-border-subtle bg-surface lg:sticky lg:top-0 lg:h-screen lg:w-64 lg:border-r lg:border-b-0">
+    <aside className="sticky top-0 z-40 flex w-full shrink-0 flex-col border-b border-border-subtle bg-surface lg:h-screen lg:w-64 lg:border-r lg:border-b-0">
       {/* Brand */}
       <div className="flex items-center gap-3 px-5 pt-5 pb-4 lg:px-6 lg:pt-6">
         <div
@@ -92,7 +91,8 @@ export function Sidebar({
         </p>
         <ul className="flex gap-1 overflow-x-auto [scrollbar-width:none] lg:flex-col lg:overflow-visible [&::-webkit-scrollbar]:hidden">
           {navItems.map((item) => {
-            const isActive = item.key === activePage;
+            const isActive =
+              item.key === activePage || (item.key === 'vocabulary' && activePage === 'word');
             const Icon = item.icon;
             const badge = badgeFor(item.key, stats, collectionCount);
 
@@ -126,7 +126,7 @@ export function Sidebar({
         </ul>
       </nav>
 
-      {/* Streak summary — derived from weekly activity, shown on desktop.
+      {/* Streak summary — derived from the review log, shown on desktop.
           No profile/upsell block: accounts and Premium do not exist yet. */}
       <div className="mt-auto hidden p-4 lg:block">
         <div className="flex items-center gap-3 rounded-2xl bg-lexora-yellow-soft p-4">
@@ -135,10 +135,12 @@ export function Sidebar({
           </span>
           <div className="min-w-0">
             <p className="text-sm font-extrabold text-ink-primary">
-              {streakDays}-day streak
+              {streakDays > 0 ? `${streakDays}-day streak` : 'No streak yet'}
             </p>
             <p className="text-xs leading-snug text-ink-secondary">
-              Keep showing up — small sessions add up.
+              {streakDays > 0
+                ? 'Keep showing up — small sessions add up.'
+                : 'Review a word today to start one.'}
             </p>
           </div>
         </div>

@@ -1,12 +1,12 @@
 import { useEffect, useRef } from 'react';
-import { Search } from 'lucide-react';
+import { Flag, Search } from 'lucide-react';
 import type { Collection, MasteryStatus } from '../../types/vocabulary';
 
 /** Sort orders offered in the toolbar. */
-export type VocabSortKey = 'date-desc' | 'alpha-asc' | 'mastery-desc';
+export type VocabSortKey = 'date-desc' | 'alpha-asc' | 'mastery-desc' | 'due-asc';
 
-/** Status filter: a mastery status, or 'all'. */
-export type StatusFilter = MasteryStatus | 'all';
+/** Status filter: a mastery status, 'due' (next review arrived), or 'all'. */
+export type StatusFilter = MasteryStatus | 'all' | 'due';
 
 export interface VocabToolbarProps {
   query: string;
@@ -23,17 +23,21 @@ export interface VocabToolbarProps {
   /** Words left after all filters, for the “Showing X of Y” label. */
   visibleCount: number;
   totalCount: number;
+  /** Flagged-only filter toggle. */
+  flaggedOnly: boolean;
+  onFlaggedOnlyChange: (value: boolean) => void;
 }
 
 const statusTabs: { key: StatusFilter; label: string }[] = [
   { key: 'all', label: 'All' },
+  { key: 'due', label: 'Due now' },
   { key: 'new', label: 'New' },
   { key: 'learning', label: 'Learning' },
   { key: 'mastered', label: 'Mastered' },
 ];
 
 const selectClasses =
-  'rounded-xl border border-border-subtle bg-surface py-2 pr-8 pl-3 text-xs font-bold text-ink-primary transition focus:border-lexora focus:ring-2 focus:ring-lexora/30 focus:outline-none';
+  'rounded-xl border border-border-input bg-surface py-2 pr-8 pl-3 text-xs font-bold text-ink-primary transition focus:border-lexora focus:ring-2 focus:ring-lexora focus:outline-none';
 
 /**
  * Search, collection/sort selects and status tabs for the vocabulary
@@ -53,6 +57,8 @@ export function VocabToolbar({
   statusCounts,
   visibleCount,
   totalCount,
+  flaggedOnly,
+  onFlaggedOnlyChange,
 }: VocabToolbarProps) {
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -73,7 +79,7 @@ export function VocabToolbar({
       <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
         <div className="relative w-full max-w-md flex-1">
           <label htmlFor="vocab-search" className="sr-only">
-            Search words, definitions or pronunciation
+            Search words, definitions, synonyms, collocations or examples
           </label>
           <Search
             size={16}
@@ -89,8 +95,8 @@ export function VocabToolbar({
             autoComplete="off"
             value={query}
             onChange={(event) => onQueryChange(event.target.value)}
-            placeholder="Search words, definitions or pronunciation…"
-            className="w-full rounded-xl border border-border-subtle bg-lexora-bg py-2.5 pr-16 pl-10 text-sm text-ink-primary transition placeholder:text-ink-muted focus:border-lexora focus:bg-surface focus:ring-2 focus:ring-lexora/30 focus:outline-none"
+            placeholder="Search words, definitions, synonyms or examples…"
+            className="w-full rounded-xl border border-border-input bg-lexora-bg py-2.5 pr-16 pl-10 text-sm text-ink-primary transition placeholder:text-ink-muted focus:border-lexora focus:bg-surface focus:ring-2 focus:ring-lexora focus:outline-none"
           />
           <kbd
             aria-hidden="true"
@@ -133,6 +139,7 @@ export function VocabToolbar({
               <option value="date-desc">Date Added (Newest)</option>
               <option value="alpha-asc">Alphabetical (A–Z)</option>
               <option value="mastery-desc">Review progress (High to Low)</option>
+              <option value="due-asc">Next review (Soonest)</option>
             </select>
           </div>
         </div>
@@ -167,9 +174,24 @@ export function VocabToolbar({
           })}
         </div>
 
-        <p aria-live="polite" className="font-mono text-xs text-ink-secondary tabular-nums">
-          Showing {visibleCount} of {totalCount} entries
-        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            aria-pressed={flaggedOnly}
+            onClick={() => onFlaggedOnlyChange(!flaggedOnly)}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold transition-colors focus-visible:ring-2 focus-visible:ring-lexora focus-visible:outline-none ${
+              flaggedOnly
+                ? 'border-lexora bg-lexora text-white'
+                : 'border-border-subtle bg-surface text-ink-secondary hover:text-ink-primary'
+            }`}
+          >
+            <Flag aria-hidden="true" className="size-3.5" />
+            Flagged only
+          </button>
+          <p aria-live="polite" className="font-mono text-xs text-ink-secondary tabular-nums">
+            Showing {visibleCount} of {totalCount} entries
+          </p>
+        </div>
       </div>
     </div>
   );

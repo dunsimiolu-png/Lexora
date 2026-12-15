@@ -6,7 +6,7 @@ import {
   isDue,
 } from '../lib/reviewScheduler';
 import { RATING_BY_KEY } from '../lib/reviewRatings';
-import type { CardState, ReviewOutcome, ReviewRating } from '../types/review';
+import type { CardState, ReviewOutcome, ReviewRating, ReviewSchedule } from '../types/review';
 import type { VocabularyWord } from '../types/vocabulary';
 
 /** One rating given during this session (attempts, incl. Again repeats). */
@@ -16,6 +16,8 @@ export interface SessionAttempt {
   rating: ReviewRating;
   reviewedAt: string;
   stateBefore: CardState;
+  /** Schedule snapshot before this rating — restored by undo. */
+  scheduleBefore: ReviewSchedule;
   nextIntervalLabel: string;
   masteryBefore: number;
   masteryAfter: number;
@@ -50,6 +52,9 @@ export type ReviewHandler = (
   now: Date,
 ) => ReviewOutcome | undefined;
 
+/** Restore a word's schedule to its pre-rating snapshot (undo). */
+export type UndoReviewHandler = (wordId: string, scheduleBefore: ReviewSchedule) => void;
+
 /**
  * Session state machine for the flashcard review (Phase 6).
  *
@@ -63,7 +68,11 @@ export type ReviewHandler = (
  * - Hard/Good/Easy complete the unique card (once, however many Again
  *   attempts preceded them).
  */
-export function useReviewSession(words: VocabularyWord[], onReview: ReviewHandler) {
+export function useReviewSession(
+  words: VocabularyWord[],
+  onReview: ReviewHandler,
+  onUndoReview?: UndoReviewHandler,
+) {
   const [startedAt] = useState(() => new Date());
   const [initialQueue] = useState(() => buildReviewQueue(words, startedAt));
   const [activeIds, setActiveIds] = useState<string[]>(() => initialQueue.map((i) => i.wordId));
@@ -93,6 +102,7 @@ export function useReviewSession(words: VocabularyWord[], onReview: ReviewHandle
           rating,
           reviewedAt: now.toISOString(),
           stateBefore: currentWord.schedule.state,
+          scheduleBefore: { ...currentWord.schedule },
           nextIntervalLabel: outcome.schedule.dueAt
             ? formatIntervalLabel(Date.parse(outcome.schedule.dueAt) - now.getTime())
             : '—',
@@ -121,10 +131,44 @@ export function useReviewSession(words: VocabularyWord[], onReview: ReviewHandle
     [activeIds, currentWord, heldIds, onReview, words],
   );
 
-  // Keyboard: Space shows the answer; 1–4 rate it. Native button
-  // activation is left alone when focus is on a button.
+  /**
+   * Undo the most recent rating: restore the word's pre-rating schedule
+   * (via the App handler, which also pops the log entry) and put the
+   * card back at the front of the active queue as unrevealed.
+   */
+  const undoLast = useCallback(() => {
+    const lastAttempt = attempts[attempts.length - 1];
+    if (!lastAttempt) return;
+    onUndoReview?.(lastAttempt.wordId, lastAttempt.scheduleBefore);
+    setAttempts((previous) => previous.slice(0, -1));
+    setHeldIds((previous) => previous.filter((id) => id !== lastAttempt.wordId));
+    if (lastAttempt.rating !== 'again') {
+      setCompletedIds((previous) => previous.filter((id) => id !== lastAttempt.wordId));
+    }
+    setActiveIds((previous) => [
+      lastAttempt.wordId,
+      ...previous.filter((id) => id !== lastAttempt.wordId),
+    ]);
+    setRevealed(false);
+  }, [attempts, onUndoReview]);
+
+  // Keyboard: Space shows the answer; 1–4 rate it; Ctrl/Cmd+Z undoes the
+  // last rating. Native button activation is left alone when focus is
+  // on a button.
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
+      const targetElement = event.target as HTMLElement | null;
+      const typingTarget =
+        targetElement &&
+        (targetElement.tagName === 'INPUT' ||
+          targetElement.tagName === 'TEXTAREA' ||
+          targetElement.tagName === 'SELECT' ||
+          targetElement.isContentEditable);
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z' && !typingTarget) {
+        event.preventDefault();
+        undoLast();
+        return;
+      }
       if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
       const target = event.target as HTMLElement | null;
       if (
@@ -151,7 +195,7 @@ export function useReviewSession(words: VocabularyWord[], onReview: ReviewHandle
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [revealed, rate, showAnswer]);
+  }, [revealed, rate, showAnswer, undoLast]);
 
   const heldCards: HeldCard[] = heldIds.flatMap((id) => {
     const word = words.find((candidate) => candidate.id === id);
@@ -199,6 +243,8 @@ export function useReviewSession(words: VocabularyWord[], onReview: ReviewHandle
     revealed,
     showAnswer,
     rate,
+    undoLast,
+    canUndo: attempts.length > 0,
     isComplete,
     attempts,
     heldCards,

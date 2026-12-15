@@ -87,3 +87,44 @@ export function normalizeAnswer(value: string): string {
 export function checkTypedAnswer(guess: string, term: string): boolean {
   return normalizeAnswer(guess) === normalizeAnswer(term);
 }
+
+export interface SentenceTile {
+  /** Original token index — the identity used to judge ordering. */
+  id: number;
+  text: string;
+}
+
+export interface SentenceBuild {
+  /** Shuffled tiles the learner taps into order. */
+  tiles: SentenceTile[];
+  /** Tile ids in the correct order. */
+  answerIds: number[];
+}
+
+/** Whitespace tokens of a sentence (punctuation stays attached to words). */
+export function sentenceTokens(sentence: string): string[] {
+  return sentence.trim().split(/\s+/).filter(Boolean);
+}
+
+/**
+ * Build a sentence-ordering exercise from an example sentence: its
+ * tokens become tappable tiles, shuffled (never left in answer order
+ * when the sentence has more than one token). Returns null for
+ * sentences too short to order.
+ */
+export function buildSentenceTiles(sentence: string, rng: Rng = Math.random): SentenceBuild | null {
+  const tokens = sentenceTokens(sentence);
+  if (tokens.length < 2) return null;
+  const ordered: SentenceTile[] = tokens.map((text, id) => ({ id, text }));
+  let tiles = shuffle(ordered, rng);
+  // Re-shuffle (bounded) so the tiles are not handed over pre-solved.
+  for (let attempt = 0; attempt < 8 && tiles.every((tile, index) => tile.id === index); attempt += 1) {
+    tiles = shuffle(ordered, rng);
+  }
+  return { tiles, answerIds: ordered.map((tile) => tile.id) };
+}
+
+/** True when placed tile ids match the correct sequence. */
+export function checkSentenceOrder(placedIds: readonly number[], answerIds: readonly number[]): boolean {
+  return placedIds.length === answerIds.length && placedIds.every((id, index) => id === answerIds[index]);
+}

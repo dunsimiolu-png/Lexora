@@ -76,7 +76,7 @@ export function SessionSummary({ stats, attempts, heldCards, onExit }: SessionSu
           <h3 className="text-sm font-semibold text-amber-ink">
             Still in learning steps ({heldCards.length})
           </h3>
-          <p className="mt-1 text-sm text-amber-ink/80">
+          <p className="mt-1 text-sm text-amber-ink">
             These cards are scheduled again in about 10 minutes and will
             appear in your next session:
           </p>

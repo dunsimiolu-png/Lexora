@@ -415,3 +415,38 @@ describe('session queue building and learning steps', () => {
     expect(atStep).toEqual([{ wordId: 'due-old', source: 'due' }]);
   });
 });
+
+describe('schedule invariant hardening', () => {
+  it('rejects an unknown card state instead of silently passing it through', () => {
+    expect(() => createReviewSchedule({ state: 'bogus' as never })).toThrow(/invariant/i);
+    expect(() =>
+      applyRating('w', { ...reviewCard(), state: 'bogus' as never }, 'good', NOW),
+    ).toThrow(/invariant/i);
+  });
+
+  it('rejects unparseable timestamps in dueAt / lastReviewedAt', () => {
+    expect(() => previewRatings({ ...reviewCard(), dueAt: 'not-a-date' }, NOW)).toThrow(
+      /invariant/i,
+    );
+    expect(() =>
+      applyRating('w', { ...reviewCard(), lastReviewedAt: 'garbage' }, 'good', NOW),
+    ).toThrow(/invariant/i);
+  });
+
+  it('rejects intervals beyond the scheduler maximum', () => {
+    expect(() =>
+      createReviewSchedule({
+        state: 'review',
+        dueAt: at(400 * DAY),
+        intervalDays: 400,
+        repetitions: 2,
+      }),
+    ).toThrow(/invariant/i);
+  });
+
+  it('new cards must be untouched: no lapses, reviews or timestamps', () => {
+    expect(() => createReviewSchedule({ lapses: 1 })).toThrow(/invariant/i);
+    expect(() => createReviewSchedule({ reviewCount: 1 })).toThrow(/invariant/i);
+    expect(() => createReviewSchedule({ lastReviewedAt: at(-DAY) })).toThrow(/invariant/i);
+  });
+});

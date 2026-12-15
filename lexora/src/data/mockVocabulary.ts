@@ -1,10 +1,15 @@
-import { createReviewSchedule, getCardStatus, getMasteryPercent, isDue } from '../lib/reviewScheduler';
+import {
+  buildReviewQueue,
+  createReviewSchedule,
+  getCardStatus,
+  getMasteryPercent,
+  isDue,
+} from '../lib/reviewScheduler';
 import type { ReviewSchedule } from '../types/review';
 import type {
   Collection,
   PracticeKind,
   PracticeScenario,
-  StudyDay,
   VocabularyStats,
   VocabularyWord,
 } from '../types/vocabulary';
@@ -12,11 +17,11 @@ import type {
 /**
  * Sample dataset.
  *
- * This is the single source of truth for placeholder content while the UI is
- * being built. Every count shown in the interface is derived from these
- * arrays (see `getVocabularyStats` / `getStreakDays`) — nothing is hardcoded
- * in components. When Supabase is introduced, these constants are replaced by
- * a data-fetching layer with the same shapes.
+ * Seeds the app on first run (see lib/persistence). Every count shown in
+ * the interface is derived from live state (see `getVocabularyStats` and
+ * the review log) — nothing is hardcoded in components. When Supabase is
+ * introduced, these constants are replaced by a data-fetching layer with
+ * the same shapes.
  *
  * Each word carries a seed `ReviewSchedule` (Phase 6). Due seeds are
  * relative to page load so the demo always has cards due; persisted data
@@ -392,9 +397,6 @@ export const sampleWords: VocabularyWord[] = [
   },
 ];
 
-/** The word featured on the Dashboard (Phase 2). */
-export const featuredWordId = 'equivocal';
-
 export const practiceScenarios: PracticeScenario[] = [
   {
     id: 'executive-briefing-hedging',
@@ -429,27 +431,24 @@ export const practiceKindLabels: Record<PracticeKind, string> = {
   'sentence-building': 'Sentence Building',
 };
 
-/** The most recent day is last; the final entry is "today". */
-export const weeklyActivity: StudyDay[] = [
-  { day: 'Mon', minutes: 32, completed: true },
-  { day: 'Tue', minutes: 48, completed: true },
-  { day: 'Wed', minutes: 0, completed: false },
-  { day: 'Thu', minutes: 40, completed: true },
-  { day: 'Fri', minutes: 28, completed: true },
-  { day: 'Sat', minutes: 18, completed: true },
-  { day: 'Sun', minutes: 22, completed: true },
-];
-
 export function getCollectionById(id: string): Collection | undefined {
   return collections.find((collection) => collection.id === id);
 }
 
-export function getFeaturedWord(words: VocabularyWord[]): VocabularyWord {
-  const word = words.find((candidate) => candidate.id === featuredWordId);
-  // `featuredWordId` refers to an entry in this same file, so this cannot
-  // be undefined unless the sample data is edited inconsistently.
-  if (!word) throw new Error(`Featured word "${featuredWordId}" not found in sample data`);
-  return word;
+/**
+ * Today's featured word: deterministic per local calendar day over the
+ * user's own words (stable id order, day-seeded index), so it rotates
+ * daily, never throws, and is undefined only for an empty library.
+ */
+export function getFeaturedWord(
+  words: VocabularyWord[],
+  now: Date = new Date(),
+): VocabularyWord | undefined {
+  if (words.length === 0) return undefined;
+  const ordered = [...words].sort((a, b) => a.id.localeCompare(b.id));
+  const daySeed =
+    now.getFullYear() * 372 + (now.getMonth() + 1) * 31 + now.getDate();
+  return ordered[daySeed % ordered.length];
 }
 
 /**
@@ -482,16 +481,8 @@ export function getVocabularyStats(words: VocabularyWord[], now: Date): Vocabula
     dueCount,
     masteredRate: words.length === 0 ? 0 : masteredCount / words.length,
     averageMastery: words.length === 0 ? 0 : Math.round(estimateTotal / words.length),
-    sessionCount: dueCount + newCount,
+    // Session size is the queue builder's answer, not a re-derivation —
+    // the Dashboard count can never disagree with the Review page.
+    sessionCount: buildReviewQueue(words, now).length,
   };
-}
-
-/** Consecutive completed days ending today (the last entry). */
-export function getStreakDays(days: StudyDay[]): number {
-  let streak = 0;
-  for (let i = days.length - 1; i >= 0; i -= 1) {
-    if (!days[i].completed) break;
-    streak += 1;
-  }
-  return streak;
 }

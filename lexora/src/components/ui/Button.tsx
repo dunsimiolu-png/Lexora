@@ -1,7 +1,7 @@
 import type { ButtonHTMLAttributes } from 'react';
 import type { LucideIcon } from 'lucide-react';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'ghost';
+export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
 export type ButtonSize = 'sm' | 'md' | 'lg';
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -28,6 +28,10 @@ const variantClasses: Record<ButtonVariant, string> = {
   secondary:
     'border border-border-subtle bg-surface text-ink-primary hover:border-lexora/40 hover:text-lexora active:translate-y-px',
   ghost: 'text-ink-secondary hover:bg-lexora-soft hover:text-ink-primary active:translate-y-px',
+  // Destructive actions: error-ink text/border on the error-soft fill —
+  // the bright error hue stays for fills and icons, never small text.
+  danger:
+    'border border-lexora-error/50 bg-lexora-error-soft text-error-ink hover:border-lexora-error hover:bg-lexora-error-soft active:translate-y-px',
 };
 
 const sizeClasses: Record<ButtonSize, string> = {

@@ -1,10 +1,29 @@
 import { useState } from 'react';
 import { ChevronDown, Eye, Volume2 } from 'lucide-react';
 import { isDue, getCardStatus } from '../../lib/reviewScheduler';
-import { isSpeechSynthesisSupported, speakTerm } from '../../utils/pronounce';
+import { isSpeechSynthesisSupported, speakTerm, speakText } from '../../utils/pronounce';
 import { formatDateTime } from '../../utils/formatDateTime';
 import { StatusPill } from '../ui/StatusPill';
 import type { VocabularyWord } from '../../types/vocabulary';
+
+/**
+ * Example sentence with the term highlighted at its first occurrence
+ * (case-insensitive). Words whose example lacks the term (typos,
+ * inflections) render as plain text — never a broken highlight.
+ */
+function HighlightedExample({ sentence, term }: { sentence: string; term: string }) {
+  const index = sentence.toLowerCase().indexOf(term.toLowerCase());
+  if (index === -1 || term.trim() === '') return <>{sentence}</>;
+  return (
+    <>
+      {sentence.slice(0, index)}
+      <mark className="rounded bg-lexora-yellow-soft px-0.5 font-bold text-ink-primary">
+        {sentence.slice(index, index + term.length)}
+      </mark>
+      {sentence.slice(index + term.length)}
+    </>
+  );
+}
 
 /** One-line scheduling context for the card front. */
 function scheduleHeadline(word: VocabularyWord, now: Date): string {
@@ -62,10 +81,31 @@ export function Flashcard({ word, collectionName, revealed, onShowAnswer }: Flas
 
       <div className="mt-8 text-center">
         <p className="text-3xl font-bold tracking-tight text-ink-primary sm:text-4xl">{word.term}</p>
-        <p className="mt-2 text-sm text-ink-secondary">
-          {word.phonetic} · {word.partOfSpeech}
-        </p>
+        {[word.phonetic, word.partOfSpeech].filter(Boolean).length > 0 && (
+          <p className="mt-2 text-sm text-ink-secondary">
+            {[word.phonetic, word.partOfSpeech].filter(Boolean).join(' · ')}
+          </p>
+        )}
       </div>
+
+      {/* Teach first: a brand-new card shows its meaning before the
+          first recall attempt, so the initial rating honestly measures
+          "did that stick?" rather than pure guessing. */}
+      {!revealed && schedule.state === 'new' && (word.definition || word.exampleSentence) && (
+        <div className="animate-card-in mt-8 rounded-xl bg-lexora-bg p-4 text-left motion-reduce:animate-none">
+          <p className="text-xs font-extrabold tracking-wider text-lexora uppercase">
+            New word — read it first
+          </p>
+          {word.definition && (
+            <p className="mt-1.5 text-base leading-relaxed text-ink-primary">{word.definition}</p>
+          )}
+          {word.exampleSentence && (
+            <p className="mt-1.5 text-sm leading-relaxed text-ink-secondary">
+              <HighlightedExample sentence={word.exampleSentence} term={word.term} />
+            </p>
+          )}
+        </div>
+      )}
 
       {revealed ? (
         <div className="animate-card-in mt-8 border-t border-border-subtle pt-6 motion-reduce:animate-none">
@@ -76,21 +116,36 @@ export function Flashcard({ word, collectionName, revealed, onShowAnswer }: Flas
               </dt>
               <dd className="mt-1.5 text-base leading-relaxed text-ink-primary">{word.definition}</dd>
             </div>
-            <div>
-              <dt className="text-xs font-semibold tracking-wide text-ink-secondary uppercase">
-                Example
-              </dt>
-              <dd className="mt-1.5 text-base leading-relaxed text-ink-primary">{word.exampleSentence}</dd>
-            </div>
+            {word.exampleSentence && (
+              <div>
+                <dt className="flex items-center gap-2 text-xs font-semibold tracking-wide text-ink-secondary uppercase">
+                  Example
+                  {speechSupported && (
+                    <button
+                      type="button"
+                      onClick={() => speakText(word.exampleSentence)}
+                      aria-label={`Listen to the example sentence for ${word.term}`}
+                      className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-lexora normal-case transition hover:bg-lexora-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lexora"
+                    >
+                      <Volume2 aria-hidden="true" className="h-3.5 w-3.5" />
+                      Listen
+                    </button>
+                  )}
+                </dt>
+                <dd className="mt-1.5 text-base leading-relaxed text-ink-primary">
+                  <HighlightedExample sentence={word.exampleSentence} term={word.term} />
+                </dd>
+              </div>
+            )}
             {word.synonyms.length > 0 && (
               <div>
                 <dt className="text-xs font-semibold tracking-wide text-ink-secondary uppercase">
                   Synonyms
                 </dt>
                 <dd className="mt-1.5 flex flex-wrap gap-1.5">
-                  {word.synonyms.map((synonym) => (
+                  {word.synonyms.map((synonym, synonymIndex) => (
                     <span
-                      key={synonym}
+                      key={`${synonym}-${synonymIndex}`}
                       className="rounded-full bg-lexora-bg px-2.5 py-1 text-xs font-medium text-ink-primary"
                     >
                       {synonym}
@@ -107,7 +162,7 @@ export function Flashcard({ word, collectionName, revealed, onShowAnswer }: Flas
                 <dd className="mt-1.5 text-sm text-ink-primary">{word.collocations.join(' · ')}</dd>
               </div>
             )}
-            {word.confusingWith && (
+            {word.confusingWith?.term && word.confusingWith?.note && (
               <div className="rounded-xl bg-lexora-yellow-soft p-4">
                 <dt className="text-xs font-semibold tracking-wide text-amber-ink uppercase">
                   Don&apos;t confuse with “{word.confusingWith.term}”

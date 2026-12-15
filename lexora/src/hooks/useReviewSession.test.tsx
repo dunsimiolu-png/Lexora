@@ -67,7 +67,17 @@ function useHarness(initial: VocabularyWord[]) {
     },
     [words],
   );
-  const session = useReviewSession(words, onReview);
+  const onUndo = useCallback(
+    (wordId: string, scheduleBefore: VocabularyWord['schedule']) => {
+      setWords((previous) =>
+        previous.map((candidate) =>
+          candidate.id === wordId ? { ...candidate, schedule: scheduleBefore } : candidate,
+        ),
+      );
+    },
+    [],
+  );
+  const session = useReviewSession(words, onReview, onUndo);
   return { session, words };
 }
 
@@ -130,5 +140,45 @@ describe('useReviewSession', () => {
     act(() => press('3'));
     expect(result.current.session.stats.attemptCount).toBe(1);
     expect(result.current.session.isComplete).toBe(true);
+  });
+
+  it('undo restores the pre-rating schedule and puts the card back', () => {
+    const { result } = renderHook(() => useHarness([dueReview, newWord]));
+    const before = dueReview.schedule;
+    act(() => result.current.session.showAnswer());
+    act(() => result.current.session.rate('good'));
+    expect(result.current.session.stats.completedCount).toBe(1);
+    expect(result.current.session.canUndo).toBe(true);
+
+    act(() => result.current.session.undoLast());
+    expect(result.current.session.currentWord?.id).toBe('due-word');
+    expect(result.current.session.currentWord?.schedule).toEqual(before);
+    expect(result.current.session.stats.attemptCount).toBe(0);
+    expect(result.current.session.stats.completedCount).toBe(0);
+    expect(result.current.session.revealed).toBe(false);
+    expect(result.current.session.canUndo).toBe(false);
+  });
+
+  it('undo of an Again rating un-holds the card', () => {
+    const { result } = renderHook(() => useHarness([dueReview, newWord]));
+    act(() => result.current.session.showAnswer());
+    act(() => result.current.session.rate('again'));
+    expect(result.current.session.heldCards).toHaveLength(1);
+    act(() => result.current.session.undoLast());
+    expect(result.current.session.heldCards).toHaveLength(0);
+    expect(result.current.session.currentWord?.id).toBe('due-word');
+    expect(result.current.session.currentWord?.schedule).toEqual(dueReview.schedule);
+  });
+
+  it('Ctrl+Z undoes the last rating from the keyboard', () => {
+    const { result } = renderHook(() => useHarness([newWord]));
+    const press = (init: KeyboardEventInit) =>
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, ...init }));
+    act(() => press({ key: ' ' }));
+    act(() => press({ key: '3' }));
+    expect(result.current.session.isComplete).toBe(true);
+    act(() => press({ key: 'z', ctrlKey: true }));
+    expect(result.current.session.isComplete).toBe(false);
+    expect(result.current.session.currentWord?.schedule).toEqual(newWord.schedule);
   });
 });

@@ -31,9 +31,13 @@ export function TodayStrip({
             <Flame size={21} strokeWidth={2.25} aria-hidden="true" />
           </span>
           <div>
-            <p className="font-extrabold text-ink-primary">{streakDays}-day streak</p>
+            <p className="font-extrabold text-ink-primary">
+              {streakDays > 0 ? `${streakDays}-day streak` : 'No streak yet'}
+            </p>
             <p className="text-xs text-ink-secondary">
-              Studied {completedDaysThisWeek} of {daysThisWeek} days this week
+              {streakDays === 0 && completedDaysThisWeek === 0
+                ? 'Finish a review to start one'
+                : `Reviews on ${completedDaysThisWeek} of the last ${daysThisWeek} days`}
             </p>
           </div>
         </div>
@@ -44,7 +48,7 @@ export function TodayStrip({
               {stats.dueCount}
             </p>
             <p className="text-[11px] font-extrabold tracking-wider text-ink-muted uppercase">
-              Due today
+              Due
             </p>
           </div>
           <div>

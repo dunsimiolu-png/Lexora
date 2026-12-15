@@ -32,7 +32,7 @@ function getPageItems(page: number, totalPages: number): PageItem[] {
 }
 
 const navButtonClasses =
-  'inline-flex items-center gap-1 rounded-lg border border-border-subtle bg-surface px-3 py-1.5 text-xs font-bold text-ink-primary transition-colors hover:border-lexora/40 hover:text-lexora focus-visible:ring-2 focus-visible:ring-lexora focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-border-subtle disabled:hover:text-ink-primary';
+  'inline-flex items-center gap-1 rounded-lg border border-border-subtle bg-surface px-3 py-2.5 text-xs font-bold text-ink-primary transition-colors hover:border-lexora/40 hover:text-lexora focus-visible:ring-2 focus-visible:ring-lexora focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-border-subtle disabled:hover:text-ink-primary';
 
 /** Footer pagination for the vocabulary table. Buttons disable at the ends. */
 export function Pagination({
@@ -55,7 +55,7 @@ export function Pagination({
         of <strong className="font-bold text-ink-primary">{totalItems}</strong> words
       </p>
 
-      <nav aria-label="Pagination" className="flex items-center gap-1.5">
+      <nav aria-label="Pagination" className="flex flex-wrap items-center justify-center gap-1.5">
         <button
           type="button"
           className={navButtonClasses}
@@ -78,7 +78,7 @@ export function Pagination({
               aria-current={item === page ? 'page' : undefined}
               aria-label={`Page ${item}`}
               onClick={() => onPageChange(item)}
-              className={`size-8 rounded-lg font-mono text-xs tabular-nums transition-colors focus-visible:ring-2 focus-visible:ring-lexora focus-visible:outline-none ${
+              className={`grid h-10 min-w-10 place-items-center rounded-lg px-2 font-mono text-xs tabular-nums transition-colors focus-visible:ring-2 focus-visible:ring-lexora focus-visible:outline-none ${
                 item === page
                   ? 'bg-lexora font-bold text-white'
                   : 'border border-border-subtle bg-surface font-semibold text-ink-secondary hover:border-lexora/40 hover:text-lexora'

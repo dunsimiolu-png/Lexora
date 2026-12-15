@@ -29,6 +29,8 @@ export const GRADUATING_INTERVAL_DAYS = 1;
 export const EASY_GRADUATING_INTERVAL_DAYS = 4;
 export const EASY_INTERVAL_BONUS = 1.3;
 export const HARD_INTERVAL_FACTOR = 1.2;
+/** Mastery % at or above which a card counts as "mastered" for display. */
+export const MASTERED_THRESHOLD = 80;
 /** Relearning graduation: scale the retained interval back up by rating. */
 export const RELEARNING_GRADUATION_FACTORS: Record<'hard' | 'good' | 'easy', number> = {
   hard: 0.5,
@@ -65,12 +67,28 @@ export function assertScheduleInvariants(schedule: ReviewSchedule): void {
     const value = schedule[field];
     if (!Number.isInteger(value) || value < 0) fail(`${field} must be a non-negative integer`);
   }
+  if (schedule.intervalDays > MAX_INTERVAL_DAYS) {
+    fail(`intervalDays ${schedule.intervalDays} exceeds maximum ${MAX_INTERVAL_DAYS}`);
+  }
+  // Timestamps must be real ISO instants when present — an unparseable
+  // dueAt would silently never come due and crash date formatting.
+  for (const [field, value] of [
+    ['dueAt', schedule.dueAt],
+    ['lastReviewedAt', schedule.lastReviewedAt],
+  ] as const) {
+    if (value !== null && (typeof value !== 'string' || !Number.isFinite(Date.parse(value)))) {
+      fail(`${field} must be null or a parseable ISO timestamp`);
+    }
+  }
 
   switch (schedule.state) {
     case 'new':
       if (schedule.dueAt !== null) fail('new cards have no dueAt');
       if (schedule.intervalDays !== 0) fail('new cards have intervalDays 0');
       if (schedule.repetitions !== 0) fail('new cards have repetitions 0');
+      if (schedule.lapses !== 0) fail('new cards have no lapses');
+      if (schedule.reviewCount !== 0) fail('new cards have reviewCount 0');
+      if (schedule.lastReviewedAt !== null) fail('new cards have no lastReviewedAt');
       break;
     case 'learning':
       if (schedule.dueAt === null) fail('learning cards are on a dated step');
@@ -88,6 +106,8 @@ export function assertScheduleInvariants(schedule: ReviewSchedule): void {
       if (schedule.repetitions !== 0) fail('relearning cards have repetitions 0');
       if (schedule.lapses < 1) fail('relearning implies at least one lapse');
       break;
+    default:
+      fail(`unknown card state "${String(schedule.state)}"`);
   }
 }
 
@@ -237,6 +257,9 @@ export function previewRatings(
   const previews = {} as Record<ReviewRating, SchedulePreview>;
   for (const rating of ratings) {
     const candidate = transition(schedule, rating, now);
+    // Preview must be held to the same standard as apply: a candidate
+    // that violates invariants fails loudly here, never previews.
+    assertScheduleInvariants(candidate);
     // Every transition sets a dueAt; if a future branch forgets, fail
     // loudly here instead of previewing a plausible-looking default.
     const dueAt = candidate.dueAt;
@@ -315,7 +338,7 @@ export function getMasteryPercent(schedule: ReviewSchedule): number {
 /** UI status label derived from the schedule (see getMasteryPercent). */
 export function getCardStatus(schedule: ReviewSchedule): MasteryStatus {
   if (schedule.state === 'new') return 'new';
-  return getMasteryPercent(schedule) >= 80 ? 'mastered' : 'learning';
+  return getMasteryPercent(schedule) >= MASTERED_THRESHOLD ? 'mastered' : 'learning';
 }
 
 export interface SessionQueueItem {

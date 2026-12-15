@@ -1,19 +1,28 @@
 import { useMemo } from 'react';
-import { X } from 'lucide-react';
+import { Undo2, X } from 'lucide-react';
 import { Flashcard } from '../components/review/Flashcard';
 import { RatingBar } from '../components/review/RatingBar';
 import { SessionSummary } from '../components/review/SessionSummary';
 import { PageHeader } from '../components/layout/PageHeader';
 import { Button } from '../components/ui/Button';
 import { ProgressBar } from '../components/ui/ProgressBar';
-import { useReviewSession, type ReviewHandler } from '../hooks/useReviewSession';
-import { getCollectionById } from '../data/mockVocabulary';
+import {
+  useReviewSession,
+  type ReviewHandler,
+  type UndoReviewHandler,
+} from '../hooks/useReviewSession';
 import { previewRatings } from '../lib/reviewScheduler';
-import type { VocabularyWord } from '../types/vocabulary';
+import type { Collection, VocabularyWord } from '../types/vocabulary';
 
 interface ReviewPageProps {
+  /** Words in scope for this session (all words, or a word/collection/flagged subset). */
   words: VocabularyWord[];
+  /** Live collections, used to name each card's collection. */
+  collections: Collection[];
+  /** Human label for a scoped session, shown in the subtitle. */
+  scopeLabel?: string;
   onReview: ReviewHandler;
+  onUndoReview?: UndoReviewHandler;
   onExit: () => void;
 }
 
@@ -24,8 +33,8 @@ interface ReviewPageProps {
  * Progress counts unique completed cards against the session's targeted
  * set (due + new cards snapshotted at start).
  */
-export function ReviewPage({ words, onReview, onExit }: ReviewPageProps) {
-  const session = useReviewSession(words, onReview);
+export function ReviewPage({ words, collections, scopeLabel, onReview, onUndoReview, onExit }: ReviewPageProps) {
+  const session = useReviewSession(words, onReview, onUndoReview);
   const { currentWord, revealed, stats } = session;
 
   // Previews computed from the same scheduler transition `onReview`
@@ -42,15 +51,20 @@ export function ReviewPage({ words, onReview, onExit }: ReviewPageProps) {
     </Button>
   );
 
+  const subtitle = scopeLabel
+    ? `Spaced-repetition flashcards · ${scopeLabel}`
+    : 'Spaced-repetition flashcards';
+
   if (stats.targetedCount === 0) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Review session" subtitle="Spaced-repetition flashcards" actions={exitButton} />
+        <PageHeader title="Review session" subtitle={subtitle} actions={exitButton} />
         <section className="rounded-2xl border border-border-subtle bg-surface p-8 text-center shadow-card">
           <h2 className="text-lg font-bold text-ink-primary">Nothing to review right now</h2>
           <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-ink-secondary">
-            No cards are due and there are no new words waiting. Come back when
-            something is scheduled.
+            {scopeLabel
+              ? `Nothing in ${scopeLabel} is due and there are no new words waiting there. Cards appear here when their next review time arrives.`
+              : 'No cards are due and there are no new words waiting. Come back when something is scheduled.'}
           </p>
           <div className="mt-6">
             <Button onClick={onExit}>Back to Dashboard</Button>
@@ -63,7 +77,14 @@ export function ReviewPage({ words, onReview, onExit }: ReviewPageProps) {
   if (session.isComplete) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Review session" subtitle="Spaced-repetition flashcards" actions={exitButton} />
+        <PageHeader title="Review session" subtitle={subtitle} actions={exitButton} />
+        {session.canUndo && (
+          <div>
+            <Button variant="secondary" icon={Undo2} onClick={session.undoLast}>
+              Undo last rating
+            </Button>
+          </div>
+        )}
         <SessionSummary
           stats={stats}
           attempts={session.attempts}
@@ -90,6 +111,13 @@ export function ReviewPage({ words, onReview, onExit }: ReviewPageProps) {
       />
 
       <div>
+        {session.canUndo && (
+          <div className="mb-3 text-right">
+            <Button variant="secondary" size="sm" icon={Undo2} onClick={session.undoLast}>
+              Undo last rating
+            </Button>
+          </div>
+        )}
         <div className="mb-2 flex items-center justify-between text-sm">
           <span className="font-medium text-ink-secondary">
             Card {Math.min(stats.completedCount + 1, stats.targetedCount)} of{' '}
@@ -108,7 +136,7 @@ export function ReviewPage({ words, onReview, onExit }: ReviewPageProps) {
       <Flashcard
         key={`${currentWord.id}-${attemptsForWord}`}
         word={currentWord}
-        collectionName={getCollectionById(currentWord.collectionId)?.name}
+        collectionName={collections.find((c) => c.id === currentWord.collectionId)?.name}
         revealed={revealed}
         onShowAnswer={session.showAnswer}
       />
@@ -122,7 +150,10 @@ export function ReviewPage({ words, onReview, onExit }: ReviewPageProps) {
       )}
 
       <p className="hidden text-center text-xs text-ink-secondary sm:block">
-        {revealed ? 'Press 1–4 to rate this card.' : 'Press Space to show the answer.'}
+        {revealed
+          ? 'Press 1–4 to rate this card.'
+          : 'Press Space to show the answer.'}{' '}
+        Ctrl+Z undoes the last rating.
       </p>
     </div>
   );

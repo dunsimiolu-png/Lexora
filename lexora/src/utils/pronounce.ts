@@ -11,10 +11,24 @@ export function isSpeechSynthesisSupported(): boolean {
 }
 
 export function speakTerm(term: string): void {
-  if (!isSpeechSynthesisSupported()) return;
-  window.speechSynthesis.cancel();
-  const utterance = new SpeechSynthesisUtterance(term);
-  utterance.lang = 'en-GB';
-  utterance.rate = 0.9;
-  window.speechSynthesis.speak(utterance);
+  speakText(term);
+}
+
+/**
+ * Speak arbitrary text (a term, or a whole example sentence). Fully
+ * guarded: unsupported webviews simply never speak, and a throwing
+ * speech engine must not escape into a click handler.
+ */
+export function speakText(text: string): void {
+  if (!isSpeechSynthesisSupported() || typeof SpeechSynthesisUtterance !== 'function') return;
+  try {
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = 'en-GB';
+    utterance.rate = 0.9;
+    utterance.onerror = () => {};
+    window.speechSynthesis.speak(utterance);
+  } catch {
+    // Pronunciation is a nicety — never break the click that asked for it.
+  }
 }

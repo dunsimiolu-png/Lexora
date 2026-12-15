@@ -50,6 +50,8 @@ export interface VocabularyWord {
     note: string;
   };
   collectionId: string;
+  /** Starred as difficult — a user-set flag, independent of scheduling. */
+  flagged?: boolean;
   /** Spaced-repetition progress for this word (Phase 6) — see types/review. */
   schedule: ReviewSchedule;
   /** ISO date (yyyy-mm-dd) the word was added. */
@@ -71,14 +73,6 @@ export interface PracticeScenario {
   estimatedMinutes: number;
   /** Collection the scenario draws its words from, if any. */
   collectionId?: string;
-}
-
-/** One day of study activity, used for the streak / weekly rhythm. */
-export interface StudyDay {
-  /** Short label, e.g. "Mon". */
-  day: string;
-  minutes: number;
-  completed: boolean;
 }
 
 /** Aggregate counts derived from the word list by `getVocabularyStats`. */

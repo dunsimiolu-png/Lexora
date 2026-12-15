@@ -1,7 +1,8 @@
-import { Sparkles, Volume2 } from 'lucide-react';
+import { ArrowUpRight, Sparkles, Volume2 } from 'lucide-react';
+import { Button } from '../ui/Button';
 import { ProgressBar } from '../ui/ProgressBar';
 import { highlightTerm } from '../../utils/highlightTerm';
-import { isSpeechSynthesisSupported, speakTerm } from '../../utils/pronounce';
+import { isSpeechSynthesisSupported, speakText, speakTerm } from '../../utils/pronounce';
 import { getMasteryPercent } from '../../lib/reviewScheduler';
 import type { VocabularyWord } from '../../types/vocabulary';
 
@@ -9,6 +10,8 @@ export interface WordInFocusProps {
   word: VocabularyWord;
   /** Display name of the word's collection, resolved by the page. */
   collectionName?: string;
+  /** Opens the word's detail page. */
+  onOpenWord?: () => void;
 }
 
 
@@ -17,7 +20,7 @@ export interface WordInFocusProps {
  * a contextual example, natural collocations and the word's
  * scheduling-derived memory strength estimate.
  */
-export function WordInFocus({ word, collectionName }: WordInFocusProps) {
+export function WordInFocus({ word, collectionName, onOpenWord }: WordInFocusProps) {
   const speechSupported = isSpeechSynthesisSupported();
   const memoryStrength = getMasteryPercent(word.schedule);
 
@@ -41,18 +44,25 @@ export function WordInFocus({ word, collectionName }: WordInFocusProps) {
           ) : null}
         </div>
 
-        <button
-          type="button"
-          onClick={pronounce}
-          disabled={!speechSupported}
+        <div className="flex items-center gap-2">
+          {onOpenWord ? (
+            <Button variant="secondary" size="sm" icon={ArrowUpRight} onClick={onOpenWord}>
+              Open word
+            </Button>
+          ) : null}
+          <button
+            type="button"
+            onClick={pronounce}
+            disabled={!speechSupported}
           title={
             speechSupported ? `Pronounce ${word.term}` : 'Pronunciation is not available in this browser'
           }
           aria-label={`Pronounce ${word.term}`}
           className="grid size-10 place-items-center rounded-xl text-ink-secondary transition-colors hover:bg-lexora-soft hover:text-lexora focus-visible:ring-2 focus-visible:ring-lexora focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-ink-secondary"
         >
-          <Volume2 size={19} strokeWidth={2.25} aria-hidden="true" />
-        </button>
+            <Volume2 size={19} strokeWidth={2.25} aria-hidden="true" />
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:gap-10">
@@ -75,8 +85,21 @@ export function WordInFocus({ word, collectionName }: WordInFocusProps) {
             <p className="text-base leading-relaxed text-ink-primary">
               {highlightTerm(word.exampleSentence, word.term)}
             </p>
-            <footer className="mt-2 text-[11px] font-extrabold tracking-wider text-ink-muted uppercase">
-              Example in context
+            <footer className="mt-2 flex items-center gap-3">
+              <span className="text-[11px] font-extrabold tracking-wider text-ink-muted uppercase">
+                Example in context
+              </span>
+              {speechSupported && word.exampleSentence ? (
+                <button
+                  type="button"
+                  onClick={() => speakText(word.exampleSentence)}
+                  aria-label="Listen to the example sentence"
+                  className="inline-flex items-center gap-1 text-[11px] font-extrabold tracking-wider text-lexora uppercase transition-colors hover:text-lexora-dark focus-visible:ring-2 focus-visible:ring-lexora focus-visible:outline-none"
+                >
+                  <Volume2 size={12} strokeWidth={2.5} aria-hidden="true" />
+                  Listen
+                </button>
+              ) : null}
             </footer>
           </blockquote>
         </div>

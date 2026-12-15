@@ -2,10 +2,23 @@ import { describe, expect, it } from 'vitest';
 import {
   blankOutSentence,
   buildMultipleChoice,
+  buildSentenceTiles,
+  checkSentenceOrder,
   checkTypedAnswer,
   normalizeAnswer,
   pickPracticeWords,
 } from './practice';
+
+/** Deterministic PRNG (mulberry32) so shuffles are reproducible in tests. */
+function mulberry32(seed: number): () => number {
+  let state = seed;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 import { createReviewSchedule } from './reviewScheduler';
 import type { VocabularyWord } from '../types/vocabulary';
 
@@ -88,6 +101,32 @@ describe('blankOutSentence', () => {
       masked: 'Nothing relevant here.',
       found: false,
     });
+  });
+});
+
+describe('sentence building', () => {
+  const rng = mulberry32(7);
+
+  it('tiles every token once, out of answer order', () => {
+    const built = buildSentenceTiles('The committee reached a resolute decision.', rng);
+    expect(built).not.toBeNull();
+    expect(built!.tiles.map((t) => t.id).sort()).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(built!.tiles.map((t) => t.id)).not.toEqual(built!.answerIds);
+    expect(built!.answerIds).toEqual([0, 1, 2, 3, 4, 5]);
+  });
+
+  it('judges ordering by tile identity (repeated words stay distinct)', () => {
+    const built = buildSentenceTiles('The cat chased the cat.', rng)!;
+    const byId = new Map(built.tiles.map((tile) => [tile.id, tile.text]));
+    expect([0, 1, 2, 3, 4].map((id) => byId.get(id))).toEqual(['The', 'cat', 'chased', 'the', 'cat.']);
+    expect(checkSentenceOrder([0, 1, 2, 3, 4], built.answerIds)).toBe(true);
+    expect(checkSentenceOrder([0, 1, 2, 4, 3], built.answerIds)).toBe(false);
+    expect(checkSentenceOrder([0, 1], built.answerIds)).toBe(false);
+  });
+
+  it('returns null for sentences too short to order', () => {
+    expect(buildSentenceTiles('Hello.', rng)).toBeNull();
+    expect(buildSentenceTiles('', rng)).toBeNull();
   });
 });
 

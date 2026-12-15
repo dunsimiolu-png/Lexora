@@ -22,7 +22,7 @@ const statusMeta: Record<MasteryStatus, StatusMeta> = {
   mastered: {
     label: 'Mastered',
     icon: BadgeCheck,
-    classes: 'bg-lexora-success-soft text-lexora-success',
+    classes: 'bg-lexora-success-soft text-success-ink',
   },
 };
 

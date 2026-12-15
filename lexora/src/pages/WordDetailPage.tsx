@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ArrowLeft, Play, Trash2, Volume2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, Pencil, Play, Star, Trash2, Volume2 } from 'lucide-react';
 import { PageHeader } from '../components/layout/PageHeader';
 import { Button } from '../components/ui/Button';
 import { ProgressBar } from '../components/ui/ProgressBar';
@@ -11,7 +11,8 @@ import {
   isDue,
 } from '../lib/reviewScheduler';
 import { formatDate, formatDateTime } from '../utils/formatDateTime';
-import { isSpeechSynthesisSupported, speakTerm } from '../utils/pronounce';
+import { highlightTerm } from '../utils/highlightTerm';
+import { isSpeechSynthesisSupported, speakText, speakTerm } from '../utils/pronounce';
 import type { VocabularyWord } from '../types/vocabulary';
 
 /**
@@ -26,11 +27,17 @@ interface WordDetailPageProps {
   collectionName?: string;
   onBack: () => void;
   onReview: () => void;
+  onEdit: () => void;
+  onToggleFlagged: () => void;
   onDelete: () => void;
 }
 
-export function WordDetailPage({ word, collectionName, onBack, onReview, onDelete }: WordDetailPageProps) {
+export function WordDetailPage({ word, collectionName, onBack, onReview, onEdit, onToggleFlagged, onDelete }: WordDetailPageProps) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const deleteConfirmRef = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (confirmingDelete) deleteConfirmRef.current?.focus();
+  }, [confirmingDelete]);
   const now = new Date();
   const { schedule } = word;
   const status = getCardStatus(schedule);
@@ -55,11 +62,29 @@ export function WordDetailPage({ word, collectionName, onBack, onReview, onDelet
           .filter(Boolean)
           .join(' · ')}
         actions={
-          speechSupported ? (
-            <Button variant="secondary" icon={Volume2} onClick={() => speakTerm(word.term)}>
-              Pronounce
+          <>
+            <button
+              type="button"
+              onClick={onToggleFlagged}
+              aria-pressed={word.flagged === true}
+              aria-label={word.flagged ? `Remove flag from ${word.term}` : `Flag ${word.term} as difficult`}
+              title={word.flagged ? 'Flagged as difficult' : 'Flag as difficult'}
+              className="grid size-10 place-items-center rounded-xl border border-border-subtle bg-surface text-ink-secondary transition-colors hover:text-lexora focus-visible:ring-2 focus-visible:ring-lexora focus-visible:outline-none"
+            >
+              <Star
+                aria-hidden="true"
+                className={`size-4.5 ${word.flagged ? 'fill-lexora-yellow text-flame' : ''}`}
+              />
+            </button>
+            {speechSupported ? (
+              <Button variant="secondary" icon={Volume2} onClick={() => speakTerm(word.term)}>
+                Pronounce
+              </Button>
+            ) : null}
+            <Button variant="secondary" icon={Pencil} onClick={onEdit}>
+              Edit word
             </Button>
-          ) : undefined
+          </>
         }
       />
 
@@ -89,10 +114,23 @@ export function WordDetailPage({ word, collectionName, onBack, onReview, onDelet
 
         {word.exampleSentence ? (
           <>
-            <h3 className="mt-6 text-xs font-extrabold tracking-wider text-ink-muted uppercase">
+            <h3 className="mt-6 flex items-center gap-3 text-xs font-extrabold tracking-wider text-ink-muted uppercase">
               Example in context
+              {speechSupported ? (
+                <button
+                  type="button"
+                  onClick={() => speakText(word.exampleSentence)}
+                  aria-label="Listen to the example sentence"
+                  className="inline-flex items-center gap-1 text-[11px] font-extrabold tracking-wider text-lexora normal-case transition-colors hover:text-lexora-dark focus-visible:ring-2 focus-visible:ring-lexora focus-visible:outline-none"
+                >
+                  <Volume2 size={12} strokeWidth={2.5} aria-hidden="true" />
+                  Listen
+                </button>
+              ) : null}
             </h3>
-            <p className="mt-2 leading-relaxed text-ink-secondary">{word.exampleSentence}</p>
+            <p className="mt-2 leading-relaxed text-ink-secondary">
+              {highlightTerm(word.exampleSentence, word.term)}
+            </p>
           </>
         ) : null}
 
@@ -123,7 +161,7 @@ export function WordDetailPage({ word, collectionName, onBack, onReview, onDelet
           </>
         ) : null}
 
-        {word.confusingWith ? (
+        {word.confusingWith?.term && word.confusingWith?.note ? (
           <>
             <h3 className="mt-6 text-xs font-extrabold tracking-wider text-ink-muted uppercase">
               Don’t confuse with “{word.confusingWith.term}”
@@ -163,13 +201,13 @@ export function WordDetailPage({ word, collectionName, onBack, onReview, onDelet
 
           {confirmingDelete ? (
             <>
-              <span className="text-sm font-bold text-lexora-error" role="alert">
-                Delete “{word.term}” permanently?
+              <span ref={deleteConfirmRef} tabIndex={-1} className="text-sm font-bold text-error-ink outline-none" role="alert">
+                Delete “{word.term}” permanently? Its review history goes too.
               </span>
               <Button variant="secondary" onClick={() => setConfirmingDelete(false)}>
                 Keep word
               </Button>
-              <Button variant="primary" icon={Trash2} onClick={onDelete}>
+              <Button variant="danger" icon={Trash2} onClick={onDelete}>
                 Delete
               </Button>
             </>

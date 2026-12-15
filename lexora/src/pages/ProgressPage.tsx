@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { Flame, RotateCcw } from 'lucide-react';
+import { Download, Flame, Play, RotateCcw } from 'lucide-react';
 import { PageHeader } from '../components/layout/PageHeader';
 import { Button } from '../components/ui/Button';
 import { ProgressBar } from '../components/ui/ProgressBar';
-import { streakFromLog } from '../lib/persistence';
+import { dayKeyLocal, streakFromLog } from '../lib/persistence';
 import type { ReviewLogEntry, ReviewRating } from '../types/review';
-import type { VocabularyStats } from '../types/vocabulary';
+import type { VocabularyStats, VocabularyWord } from '../types/vocabulary';
 
 /**
  * Learning Progress: derived analytics over the word schedules and the
@@ -18,10 +18,12 @@ import type { VocabularyStats } from '../types/vocabulary';
 interface ProgressPageProps {
   stats: VocabularyStats;
   reviewLog: ReviewLogEntry[];
+  words: VocabularyWord[];
   onResetDemo: () => void;
+  onExportBackup: () => void;
+  onBeginReview: () => void;
 }
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 const RATING_ORDER: ReviewRating[] = ['again', 'hard', 'good', 'easy'];
 const RATING_LABEL: Record<ReviewRating, string> = {
   again: 'Again',
@@ -30,23 +32,50 @@ const RATING_LABEL: Record<ReviewRating, string> = {
   easy: 'Easy',
 };
 
-function dayKey(ms: number): string {
-  return new Date(ms).toISOString().slice(0, 10);
+/** Local-midnight cursor stepped back `daysBack` calendar days. */
+function localDay(now: Date, daysBack: number): Date {
+  const date = new Date(now);
+  date.setHours(0, 0, 0, 0);
+  date.setDate(date.getDate() - daysBack);
+  return date;
 }
 
-export function ProgressPage({ stats, reviewLog, onResetDemo }: ProgressPageProps) {
+export function ProgressPage({ stats, reviewLog, words, onResetDemo, onExportBackup, onBeginReview }: ProgressPageProps) {
   const [confirmingReset, setConfirmingReset] = useState(false);
   const now = new Date();
   const streak = streakFromLog(reviewLog, now);
 
   const lastSevenDays = Array.from({ length: 7 }, (_, index) => {
-    const dayStart = now.getTime() - (6 - index) * DAY_MS;
-    const key = dayKey(dayStart);
-    const count = reviewLog.filter((entry) => entry.reviewedAt.slice(0, 10) === key).length;
-    const label = new Date(dayStart).toLocaleDateString('en-GB', { weekday: 'short' });
+    const date = localDay(now, 6 - index);
+    const key = dayKeyLocal(date);
+    const count = reviewLog.filter((entry) => {
+      const time = Date.parse(entry.reviewedAt);
+      return Number.isFinite(time) && dayKeyLocal(new Date(time)) === key;
+    }).length;
+    const label = date.toLocaleDateString('en-GB', { weekday: 'short' });
     return { key, label, count };
   });
   const maxDayCount = Math.max(1, ...lastSevenDays.map((day) => day.count));
+
+  // Coming due: scheduled cards over the next 7 local days (incl. today).
+  const comingDue = Array.from({ length: 7 }, (_, index) => {
+    const date = localDay(now, -index);
+    const key = dayKeyLocal(date);
+    const count = words.filter((word) => {
+      if (!word.schedule.dueAt) return false;
+      const time = Date.parse(word.schedule.dueAt);
+      return Number.isFinite(time) && time > now.getTime() && dayKeyLocal(new Date(time)) === key;
+    }).length;
+    return {
+      key,
+      label:
+        index === 0
+          ? 'Later today'
+          : date.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }),
+      count,
+    };
+  });
+  const hasComingDue = comingDue.some((day) => day.count > 0);
 
   const ratingCounts = RATING_ORDER.map((rating) => ({
     rating,
@@ -118,19 +147,29 @@ export function ProgressPage({ stats, reviewLog, onResetDemo }: ProgressPageProp
             Reviews — last 7 days
           </h2>
           {totalReviews === 0 ? (
-            <p className="mt-3 text-sm text-ink-secondary">
-              No reviews logged yet. Finish a review session and your activity will appear here.
-            </p>
+            <>
+              <p className="mt-3 text-sm text-ink-secondary">
+                No reviews logged yet. Finish a review session and your activity will appear here.
+              </p>
+              {stats.sessionCount > 0 ? (
+                <div className="mt-4">
+                  <Button variant="primary" size="sm" icon={Play} onClick={onBeginReview}>
+                    Begin review ({stats.sessionCount})
+                  </Button>
+                </div>
+              ) : null}
+            </>
           ) : (
             <ul className="mt-4 space-y-2">
               {lastSevenDays.map((day) => (
                 <li key={day.key} className="flex items-center gap-3 text-sm">
                   <span className="w-10 shrink-0 font-bold text-ink-secondary">{day.label}</span>
-                  <span
-                    aria-hidden="true"
-                    className="h-3 rounded-full bg-lexora transition-[width] duration-500 motion-reduce:transition-none"
-                    style={{ width: `${Math.round((day.count / maxDayCount) * 100)}%` }}
-                  />
+                  <span aria-hidden="true" className="h-3 min-w-0 flex-1 rounded-full bg-lexora-bg">
+                    <span
+                      className="block h-full rounded-full bg-lexora transition-[width] duration-500 motion-reduce:transition-none"
+                      style={{ width: `${Math.round((day.count / maxDayCount) * 100)}%` }}
+                    />
+                  </span>
                   <span className="shrink-0 font-bold text-ink-primary">
                     {day.count} {day.count === 1 ? 'review' : 'reviews'}
                   </span>
@@ -138,6 +177,25 @@ export function ProgressPage({ stats, reviewLog, onResetDemo }: ProgressPageProp
               ))}
             </ul>
           )}
+          {hasComingDue ? (
+            <div className="mt-5 border-t border-border-subtle pt-4">
+              <h3 className="text-xs font-extrabold tracking-wider text-ink-muted uppercase">
+                Coming due
+              </h3>
+              <ul className="mt-2 space-y-1 text-sm">
+                {comingDue
+                  .filter((day) => day.count > 0)
+                  .map((day) => (
+                    <li key={day.key} className="flex items-center justify-between">
+                      <span className="font-bold text-ink-secondary">{day.label}</span>
+                      <span className="font-bold text-ink-primary tabular-nums">
+                        {day.count} {day.count === 1 ? 'card' : 'cards'}
+                      </span>
+                    </li>
+                  ))}
+              </ul>
+            </div>
+          ) : null}
         </section>
       </div>
 
@@ -168,20 +226,23 @@ export function ProgressPage({ stats, reviewLog, onResetDemo }: ProgressPageProp
       </section>
 
       <section
-        aria-label="Demo data"
+        aria-label="Your data"
         className="rounded-2xl border border-border-subtle bg-surface p-6 shadow-card"
       >
         <h2 className="text-xs font-extrabold tracking-wider text-ink-muted uppercase">
-          Demo data
+          Your data
         </h2>
         <p className="mt-2 text-sm text-ink-secondary">
-          Everything is stored locally in this browser. Resetting restores the original sample
-          words and clears your review history.
+          Everything is stored locally in this browser. Export a backup (JSON) to keep a copy
+          elsewhere; resetting restores the original sample words and clears your review history.
         </p>
         <div className="mt-4 flex flex-wrap items-center gap-3">
+          <Button variant="secondary" icon={Download} onClick={onExportBackup}>
+            Export backup (JSON)
+          </Button>
           {confirmingReset ? (
             <>
-              <span className="text-sm font-bold text-lexora-error" role="alert">
+              <span className="text-sm font-bold text-error-ink" role="alert">
                 Reset everything to the sample data?
               </span>
               <Button
