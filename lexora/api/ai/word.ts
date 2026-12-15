@@ -13,7 +13,7 @@ import {
   readJsonBody,
   sendError,
   type AiHttpError,
-} from '../_ai';
+} from '../_ai.ts';
 
 interface Req {
   method?: string;
