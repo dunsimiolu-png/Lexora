@@ -161,7 +161,7 @@ export function VocabToolbar({
                 onClick={() => onStatusFilterChange(tab.key)}
                 className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-colors focus-visible:ring-2 focus-visible:ring-lexora focus-visible:outline-none ${
                   isActive
-                    ? 'bg-lexora text-white shadow-sm'
+                    ? 'bg-lexora-fill text-white shadow-sm'
                     : 'text-ink-secondary hover:text-ink-primary'
                 }`}
               >
@@ -181,7 +181,7 @@ export function VocabToolbar({
             onClick={() => onFlaggedOnlyChange(!flaggedOnly)}
             className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold transition-colors focus-visible:ring-2 focus-visible:ring-lexora focus-visible:outline-none ${
               flaggedOnly
-                ? 'border-lexora bg-lexora text-white'
+                ? 'border-lexora bg-lexora-fill text-white'
                 : 'border-border-subtle bg-surface text-ink-secondary hover:text-ink-primary'
             }`}
           >

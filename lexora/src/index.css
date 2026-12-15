@@ -1,47 +1,53 @@
 @import "tailwindcss";
 
+/* Class-based dark mode: `.dark` on <html> (set pre-paint by the inline
+   script in index.html, then kept in sync by useTheme). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Theme tokens: utility colours map to raw variables so the dark theme
+ * only redefines variable VALUES (see :root / .dark below) instead of
+ * restyling every component. Light values are the original palette,
+ * unchanged. Dark values are a soft navy family (no pure black) with
+ * every text pairing verified at WCAG AA (>= 4.5:1 body text,
+ * >= 3:1 input borders/focus rings) against surface, bg and soft tints.
+ *
+ * `lexora` is the text/border/ring cobalt and flips lighter in dark;
+ * `lexora-fill` is the constant button-fill cobalt that white text
+ * sits on in both themes.
+ */
+@theme inline {
+  --color-lexora: var(--lexora);
+  --color-lexora-dark: var(--lexora-dark);
+  --color-lexora-pressed: var(--lexora-pressed);
+  --color-lexora-fill: var(--lexora-fill);
+  --color-lexora-soft: var(--lexora-soft);
+  --color-lexora-bg: var(--lexora-bg);
+  --color-lexora-success: var(--lexora-success);
+  --color-lexora-success-soft: var(--lexora-success-soft);
+  --color-lexora-yellow: var(--lexora-yellow);
+  --color-lexora-yellow-soft: var(--lexora-yellow-soft);
+  --color-lexora-error: var(--lexora-error);
+  --color-lexora-error-soft: var(--lexora-error-soft);
+  --color-amber-ink: var(--amber-ink);
+  --color-flame: var(--flame);
+  --color-success-ink: var(--success-ink);
+  --color-error-ink: var(--error-ink);
+  --color-ink-primary: var(--ink-primary);
+  --color-ink-secondary: var(--ink-secondary);
+  --color-ink-muted: var(--ink-muted);
+  --color-surface: var(--surface);
+  --color-border-subtle: var(--border-subtle);
+  --color-border-input: var(--border-input);
+  --shadow-card: var(--shadow-card-value);
+}
+
 @theme {
-  /* Brand — cobalt primary, flat colour only (no gradients) */
-  --color-lexora: #3563E9;
-  --color-lexora-dark: #172554;
-  --color-lexora-pressed: #2B50C8;
-  --color-lexora-soft: #EEF3FE;
-  --color-lexora-bg: #F8FAFF;
-
-  /* Accents — vibrant but controlled, each with a soft tint for pills */
-  --color-lexora-success: #22A06B;
-  --color-lexora-success-soft: #E4F5EC;
-  --color-lexora-yellow: #FFC857;
-  --color-lexora-yellow-soft: #FFF3D6;
-  --color-lexora-error: #E45B64;
-  --color-lexora-error-soft: #FDECEC;
-  /* Dark amber text on yellow tints (contrast-safe) and the flame accent */
-  --color-amber-ink: #7A5200;
-  --color-flame: #D98E00;
-  /* Text-safe status inks (WCAG AA on their soft tints + white): the bright
-     success/error hues above are for fills, borders and icons only. */
-  --color-success-ink: #126B41;
-  --color-error-ink: #B4232E;
-
-  /* Text */
-  --color-ink-primary: #1B2440;
-  --color-ink-secondary: #55617A;
-  --color-ink-muted: #66718C;
-
-  /* Surfaces & lines. border-subtle is decorative (card/row dividers);
-     border-input is the ≥3:1 boundary for form controls on white. */
-  --color-surface: #FFFFFF;
-  --color-border-subtle: #E3E9F5;
-  --color-border-input: #8A97B5;
-
   /* Typography — Plus Jakarta Sans throughout; mono only for IPA/dates/counts */
   --font-sans: "Plus Jakarta Sans", ui-sans-system, system-ui, -apple-system,
     "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Consolas,
     "Liberation Mono", monospace;
-
-  /* Shadows — a single restrained card shadow, tinted with the dark brand colour */
-  --shadow-card: 0 1px 2px rgb(23 37 84 / 0.06), 0 1px 3px rgb(23 37 84 / 0.04);
 
   /* Motion — one subtle card-entry fade (disabled under reduced motion) */
   --animate-card-in: card-in 180ms ease-out;
@@ -59,6 +65,74 @@
 }
 
 @layer base {
+  :root {
+    color-scheme: light;
+    --lexora: #3563e9;
+    --lexora-dark: #172554;
+    --lexora-pressed: #2b50c8;
+    --lexora-fill: #3563e9;
+    --lexora-soft: #eef3fe;
+    --lexora-bg: #f8faff;
+    --lexora-success: #22a06b;
+    --lexora-success-soft: #e4f5ec;
+    --lexora-yellow: #ffc857;
+    --lexora-yellow-soft: #fff3d6;
+    --lexora-error: #e45b64;
+    --lexora-error-soft: #fdecec;
+    --amber-ink: #7a5200;
+    --flame: #d98e00;
+    --success-ink: #126b41;
+    --error-ink: #b4232e;
+    --ink-primary: #1b2440;
+    --ink-secondary: #55617a;
+    --ink-muted: #66718c;
+    --surface: #ffffff;
+    --border-subtle: #e3e9f5;
+    --border-input: #8a97b5;
+    --shadow-card-value: 0 1px 2px rgb(23 37 84 / 0.06), 0 1px 3px rgb(23 37 84 / 0.04);
+  }
+
+  .dark {
+    color-scheme: dark;
+    --lexora: #7fa1f8;
+    --lexora-dark: #b4c6ff;
+    --lexora-pressed: #2b50c8;
+    --lexora-fill: #3563e9;
+    --lexora-soft: #1d2d59;
+    --lexora-bg: #0b1322;
+    --lexora-success: #22a06b;
+    --lexora-success-soft: #0e2e20;
+    --lexora-yellow: #ffc857;
+    --lexora-yellow-soft: #3a2f0b;
+    --lexora-error: #e45b64;
+    --lexora-error-soft: #3b1722;
+    --amber-ink: #ffce54;
+    --flame: #d98e00;
+    --success-ink: #3ecf8e;
+    --error-ink: #ff9aa5;
+    --ink-primary: #eaf0fd;
+    --ink-secondary: #aab8d6;
+    --ink-muted: #94a6c8;
+    --surface: #121e38;
+    --border-subtle: #26365e;
+    --border-input: #6377a3;
+    --shadow-card-value: 0 1px 2px rgb(0 0 0 / 0.35), 0 1px 3px rgb(0 0 0 / 0.25);
+  }
+
+  /* Subtle theme-switch fade, enabled only by useTheme while the
+     preference changes (never on first paint). Must stay ABOVE the
+     reduced-motion guard so reduced motion still wins. */
+  html.theme-transition *,
+  html.theme-transition *::before,
+  html.theme-transition *::after {
+    transition:
+      background-color 180ms ease,
+      border-color 180ms ease,
+      color 180ms ease,
+      fill 180ms ease,
+      stroke 180ms ease !important;
+  }
+
   /* One global reduced-motion guard — per-component motion-reduce
      classes remain as belt-and-braces for transforms. */
   @media (prefers-reduced-motion: reduce) {
@@ -72,15 +146,15 @@
   }
 
   body {
-    background-color: var(--color-lexora-bg);
-    color: var(--color-ink-primary);
+    background-color: var(--lexora-bg);
+    color: var(--ink-primary);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
 
   ::selection {
-    background-color: var(--color-lexora-soft);
-    color: var(--color-lexora-dark);
+    background-color: var(--lexora-soft);
+    color: var(--lexora-dark);
   }
 }

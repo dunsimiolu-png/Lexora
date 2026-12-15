@@ -24,6 +24,7 @@ import {
   STORAGE_KEY,
   streakFromLog,
 } from './lib/persistence';
+import { useTheme } from './hooks/useTheme';
 import { applyRating, createReviewSchedule } from './lib/reviewScheduler';
 import type { ReviewLogEntry, ReviewOutcome, ReviewRating, ReviewSchedule } from './types/review';
 import type { Collection, PracticeScenario, VocabularyWord } from './types/vocabulary';
@@ -44,6 +45,7 @@ import { WordDetailPage } from './pages/WordDetailPage';
  * derived from those shapes via the pure scheduler. No router yet.
  */
 export default function App() {
+  const [theme, setTheme] = useTheme();
   const [activePage, setActivePage] = useState<PageKey>('dashboard');
   const [initialState] = useState(() => loadState());
   // Fresh start: no sample seeding. A new user begins with an empty
@@ -514,6 +516,8 @@ export default function App() {
       stats={stats}
       collectionCount={collections.length}
       streakDays={streakDays}
+      theme={theme}
+      onThemeChange={setTheme}
     >
       {saveFailed && (
         <p

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dedupeImportRows, parseImportText } from './importWords';
+import { dedupeImportRows, findBareTerms, parseImportText } from './importWords';
 
 /**
  * Import parsing: delimiters, headers, malformed lines and de-duplication.
@@ -70,5 +70,20 @@ describe('dedupeImportRows', () => {
     const { toImport, duplicates } = dedupeImportRows(rows, ['nuance']);
     expect(toImport.map((r) => r.term)).toEqual(['new-word']);
     expect(duplicates).toHaveLength(2);
+  });
+});
+
+describe('findBareTerms', () => {
+  it('finds separator-less lines with 1-based numbers, skipping the rest', () => {
+    const text = 'ephemeral\nlucid — clear\n\nserendipity\nword, a definition\nTerm';
+    expect(findBareTerms(text)).toEqual([
+      { line: 1, term: 'ephemeral' },
+      { line: 4, term: 'serendipity' },
+    ]);
+  });
+
+  it('ignores long malformed sentences and trailing newlines', () => {
+    const text = 'word2 - a definition with a plain hyphen is not a supported separator\nnuance\n';
+    expect(findBareTerms(text)).toEqual([{ line: 2, term: 'nuance' }]);
   });
 });

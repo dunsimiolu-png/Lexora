@@ -104,8 +104,9 @@ async function callAiJson(messages: ChatMessage[]): Promise<Record<string, unkno
   const baseUrl = (process.env.AI_BASE_URL ?? 'https://generativelanguage.googleapis.com/v1beta/openai').replace(/\/$/, '');
   const model = process.env.AI_MODEL ?? 'gemini-3.5-flash-lite';
 
-  // Free-tier providers intermittently answer 429/503 ("high demand");
-  // retry once after a short pause before giving up.
+  // Free-tier providers intermittently answer 429/503 ("high demand")
+  // or stall; each attempt is time-bounded so a hang fails fast into
+  // one retry instead of eating the client's whole timeout budget.
   let response: Response | null = null;
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
@@ -115,6 +116,7 @@ async function callAiJson(messages: ChatMessage[]): Promise<Record<string, unkno
           'Content-Type': 'application/json',
           Authorization: `Bearer ${apiKey}`,
         },
+        signal: AbortSignal.timeout(12_000),
         body: JSON.stringify({
           model,
           messages,
@@ -123,7 +125,11 @@ async function callAiJson(messages: ChatMessage[]): Promise<Record<string, unkno
         }),
       });
     } catch {
-      throw { status: 502, message: 'Could not reach the AI service. Please try again.' } satisfies AiHttpError;
+      if (attempt === 1) {
+        throw { status: 502, message: 'Could not reach the AI service. Please try again.' } satisfies AiHttpError;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      continue;
     }
     if (response.ok) break;
     const retryable = response.status === 429 || response.status === 503;

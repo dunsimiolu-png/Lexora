@@ -24,7 +24,7 @@ const variantClasses: Record<ButtonVariant, string> = {
   // Chunky bottom edge that compresses when pressed — tactile feedback
   // without cartoon styling.
   primary:
-    'border-b-4 border-lexora-pressed bg-lexora text-white shadow-sm hover:bg-lexora-pressed active:translate-y-0.5 active:border-b-2',
+    'border-b-4 border-lexora-pressed bg-lexora-fill text-white shadow-sm hover:bg-lexora-pressed active:translate-y-0.5 active:border-b-2',
   secondary:
     'border border-border-subtle bg-surface text-ink-primary hover:border-lexora/40 hover:text-lexora active:translate-y-px',
   ghost: 'text-ink-secondary hover:bg-lexora-soft hover:text-ink-primary active:translate-y-px',

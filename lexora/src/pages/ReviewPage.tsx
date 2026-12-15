@@ -106,7 +106,7 @@ export function ReviewPage({ words, collections, scopeLabel, onReview, onUndoRev
     <div className="mx-auto w-full max-w-3xl space-y-6">
       <PageHeader
         title="Review session"
-        subtitle="Recall each word's meaning, reveal the answer, then rate yourself honestly."
+        subtitle="Think of each word from its meaning, reveal the answer, then rate yourself honestly."
         actions={exitButton}
       />
 

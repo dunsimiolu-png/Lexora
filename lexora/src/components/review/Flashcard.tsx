@@ -3,6 +3,7 @@ import { ChevronDown, Eye, Volume2 } from 'lucide-react';
 import { isDue, getCardStatus } from '../../lib/reviewScheduler';
 import { isSpeechSynthesisSupported, speakTerm, speakText } from '../../utils/pronounce';
 import { formatDateTime } from '../../utils/formatDateTime';
+import { blankTerm } from '../../utils/blankTerm';
 import { StatusPill } from '../ui/StatusPill';
 import { PronounceCheckButton } from '../ui/PronounceCheckButton';
 import type { VocabularyWord } from '../../types/vocabulary';
@@ -43,16 +44,31 @@ interface FlashcardProps {
 }
 
 /**
- * The review flashcard (Phase 6): term-first recall attempt, then the
- * answer face — definition/example/original-use context up front, and the
- * raw scheduling numbers tucked into collapsed details so they inform
- * without distracting from recall.
+ * The review flashcard (Phase 6): active recall, Anki-style. Before
+ * reveal the target word is never visible — for new and reviewed cards
+ * alike the learner sees the definition prompt and a cloze-blanked
+ * example, thinks of the word, then reveals the answer face with the
+ * full entry. Scheduling numbers stay in collapsed details.
  */
 export function Flashcard({ word, collectionName, revealed, onShowAnswer }: FlashcardProps) {
   const [showDetails, setShowDetails] = useState(false);
   const { schedule } = word;
   const now = new Date();
   const speechSupported = isSpeechSynthesisSupported();
+
+  const titleBlock = (
+    <div className="mt-8 text-center">
+      <p className="text-3xl font-bold tracking-tight text-ink-primary sm:text-4xl">{word.term}</p>
+      {[word.phonetic, word.partOfSpeech].filter(Boolean).length > 0 && (
+        <p className="mt-2 text-sm text-ink-secondary">
+          {[word.phonetic, word.partOfSpeech].filter(Boolean).join(' · ')}
+        </p>
+      )}
+      <div className="mt-3 flex justify-center">
+        <PronounceCheckButton term={word.term} />
+      </div>
+    </div>
+  );
 
   return (
     <section
@@ -67,7 +83,7 @@ export function Flashcard({ word, collectionName, revealed, onShowAnswer }: Flas
             <span className="text-xs text-ink-secondary">{collectionName}</span>
           )}
         </div>
-        {speechSupported && (
+        {speechSupported && revealed && (
           <button
             type="button"
             onClick={() => speakTerm(word.term)}
@@ -80,33 +96,30 @@ export function Flashcard({ word, collectionName, revealed, onShowAnswer }: Flas
         )}
       </div>
 
-      <div className="mt-8 text-center">
-        <p className="text-3xl font-bold tracking-tight text-ink-primary sm:text-4xl">{word.term}</p>
-        {[word.phonetic, word.partOfSpeech].filter(Boolean).length > 0 && (
-          <p className="mt-2 text-sm text-ink-secondary">
-            {[word.phonetic, word.partOfSpeech].filter(Boolean).join(' · ')}
-          </p>
-        )}
-        <div className="mt-3 flex justify-center">
-          <PronounceCheckButton term={word.term} />
-        </div>
-      </div>
-
-      {/* Teach first: a brand-new card shows its meaning before the
-          first recall attempt, so the initial rating honestly measures
-          "did that stick?" rather than pure guessing. */}
-      {!revealed && schedule.state === 'new' && (word.definition || word.exampleSentence) && (
-        <div className="animate-card-in mt-8 rounded-xl bg-lexora-bg p-4 text-left motion-reduce:animate-none">
+      {revealed ? (
+        titleBlock
+      ) : (
+        <div className="animate-card-in mt-10 text-center motion-reduce:animate-none">
           <p className="text-xs font-extrabold tracking-wider text-lexora uppercase">
-            New word — read it first
+            What word means this?
           </p>
           {word.definition && (
-            <p className="mt-1.5 text-base leading-relaxed text-ink-primary">{word.definition}</p>
+            <p className="mx-auto mt-3 max-w-xl text-xl leading-relaxed font-semibold text-ink-primary">
+              {blankTerm(word.definition, word.term)}
+            </p>
+          )}
+          {word.partOfSpeech && (
+            <p className="mt-2 text-sm text-ink-secondary">{word.partOfSpeech}</p>
           )}
           {word.exampleSentence && (
-            <p className="mt-1.5 text-sm leading-relaxed text-ink-secondary">
-              <HighlightedExample sentence={word.exampleSentence} term={word.term} />
-            </p>
+            <div className="mx-auto mt-6 max-w-xl rounded-xl bg-lexora-bg p-4 text-left">
+              <p className="text-xs font-extrabold tracking-wider text-lexora uppercase">
+                In context
+              </p>
+              <p className="mt-1.5 text-base leading-relaxed text-ink-secondary">
+                {blankTerm(word.exampleSentence, word.term)}
+              </p>
+            </div>
           )}
         </div>
       )}
@@ -245,12 +258,12 @@ export function Flashcard({ word, collectionName, revealed, onShowAnswer }: Flas
       ) : (
         <div className="mt-10 border-t border-border-subtle pt-6 text-center">
           <p className="text-sm text-ink-secondary">
-            Recall the meaning, then check your answer.
+            Think of the word, then check your answer.
           </p>
           <button
             type="button"
             onClick={onShowAnswer}
-            className="mt-4 inline-flex items-center gap-2 rounded-xl bg-lexora px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-lexora-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lexora"
+            className="mt-4 inline-flex items-center gap-2 rounded-xl bg-lexora-fill px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-lexora-pressed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lexora"
           >
             <Eye aria-hidden="true" className="h-4 w-4" />
             Show answer

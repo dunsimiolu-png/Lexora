@@ -232,7 +232,7 @@ export function PracticePage({
             }}
             className={`rounded-full px-4 py-2 text-sm font-bold transition-colors focus-visible:ring-2 focus-visible:ring-lexora focus-visible:outline-none ${
               mode === option.id
-                ? 'bg-lexora text-white'
+                ? 'bg-lexora-fill text-white'
                 : 'border border-border-subtle bg-surface text-ink-secondary hover:text-ink-primary'
             }`}
           >
@@ -488,7 +488,7 @@ export function PracticePage({
                           disabled={checked}
                           onClick={() => toggleTile(tileId)}
                           aria-label={`Remove “${tile?.text}” from your sentence`}
-                          className="rounded-lg bg-lexora px-3 py-1.5 text-sm font-bold text-white transition-colors hover:bg-lexora-pressed focus-visible:ring-2 focus-visible:ring-lexora focus-visible:outline-none disabled:opacity-70"
+                          className="rounded-lg bg-lexora-fill px-3 py-1.5 text-sm font-bold text-white transition-colors hover:bg-lexora-pressed focus-visible:ring-2 focus-visible:ring-lexora focus-visible:outline-none disabled:opacity-70"
                         >
                           {tile?.text}
                         </button>

@@ -7,6 +7,8 @@ import {
   GraduationCap,
   LayoutGrid,
 } from 'lucide-react';
+import { ThemeToggle } from '../ui/ThemeToggle';
+import type { ThemePreference } from '../../lib/theme';
 import type { VocabularyStats } from '../../types/vocabulary';
 
 /** Pages reachable from the sidebar, plus the full-screen review session
@@ -42,6 +44,8 @@ export interface SidebarProps {
   stats: VocabularyStats;
   collectionCount: number;
   streakDays: number;
+  theme: ThemePreference;
+  onThemeChange: (next: ThemePreference) => void;
 }
 
 /** Badge shown at the right of a nav item, or null for none. Practice has
@@ -63,24 +67,24 @@ export function Sidebar({
   stats,
   collectionCount,
   streakDays,
+  theme,
+  onThemeChange,
 }: SidebarProps) {
   return (
     <aside className="sticky top-0 z-40 flex w-full shrink-0 flex-col border-b border-border-subtle bg-surface lg:h-screen lg:w-64 lg:border-r lg:border-b-0">
-      {/* Brand */}
+      {/* Brand — the supplied lockup (mark + wordmark) as one asset.
+          On dark surfaces it sits on a white chip so the navy wordmark
+          stays legible without altering the artwork. */}
       <div className="flex items-center gap-3 px-5 pt-5 pb-4 lg:px-6 lg:pt-6">
-        <div
-          aria-hidden="true"
-          className="grid size-9 shrink-0 place-items-center rounded-xl bg-lexora text-lg font-extrabold text-white"
-        >
-          L
-        </div>
-        <div className="min-w-0">
-          <p className="text-base leading-tight font-extrabold tracking-tight text-ink-primary">
-            LEXORA
-          </p>
-          <p className="text-[11px] font-semibold tracking-wider text-ink-muted uppercase">
-            Vocabulary learning
-          </p>
+        <span className="min-w-0 rounded-lg dark:bg-white dark:px-2.5 dark:py-1.5">
+          <img
+            src="/logo-lockup.png"
+            alt="Lexora — vocabulary learning"
+            className="h-9 w-auto max-w-full"
+          />
+        </span>
+        <div className="ml-auto lg:hidden">
+          <ThemeToggle value={theme} onChange={onThemeChange} />
         </div>
       </div>
 
@@ -128,7 +132,11 @@ export function Sidebar({
 
       {/* Streak summary — derived from the review log, shown on desktop.
           No profile/upsell block: accounts and Premium do not exist yet. */}
-      <div className="mt-auto hidden p-4 lg:block">
+      <div className="hidden lg:block">
+        <div className="px-4 pb-3">
+          <ThemeToggle value={theme} onChange={onThemeChange} />
+        </div>
+        <div className="p-4 pt-0">
         <div className="flex items-center gap-3 rounded-2xl bg-lexora-yellow-soft p-4">
           <span className="grid size-10 shrink-0 place-items-center rounded-full bg-surface text-flame">
             <Flame size={20} strokeWidth={2.25} aria-hidden="true" />
@@ -143,6 +151,7 @@ export function Sidebar({
                 : 'Review a word today to start one.'}
             </p>
           </div>
+        </div>
         </div>
       </div>
     </aside>

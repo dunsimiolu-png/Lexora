@@ -62,9 +62,17 @@ async function postJson(
   path: string,
   body: unknown,
   localDevHint = 'You can fill the form in manually.',
+  signal?: AbortSignal,
 ): Promise<unknown> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  // Forward a caller abort (cancel button, dialog close, superseded run)
+  // into the request; the timeout above still bounds the total wait.
+  const forwardAbort = () => controller.abort();
+  if (signal) {
+    if (signal.aborted) controller.abort();
+    else signal.addEventListener('abort', forwardAbort, { once: true });
+  }
   let response: Response;
   try {
     response = await fetch(path, {
@@ -75,9 +83,12 @@ async function postJson(
     });
   } catch {
     clearTimeout(timer);
+    signal?.removeEventListener('abort', forwardAbort);
+    if (signal?.aborted) throw new AiError('Generation cancelled.');
     throw new AiError('Could not reach the AI service. Check your connection and try again.');
   }
   clearTimeout(timer);
+  signal?.removeEventListener('abort', forwardAbort);
 
   // Local `vite dev` has no /api functions — it answers with the SPA
   // HTML. Say so plainly instead of pretending the AI misbehaved.
@@ -118,10 +129,105 @@ export function parseAiWordDetails(data: unknown): AiWordDetails {
   };
 }
 
-/** Generate definition, IPA transcription, example and related words for one term. */
-export async function fetchWordDetails(term: string): Promise<AiWordDetails> {
-  const data = await postJson('/api/ai/word', { term });
+const normalizeTermKey = (term: string) => term.trim().toLowerCase();
+
+/**
+ * In-flight word-detail requests, deduped by term so concurrent duplicate
+ * actions (double click, batch + single fill) cost one API call. Entries
+ * are removed on settle — only concurrent duplicates share a request.
+ */
+const inflightWordDetails = new Map<string, Promise<AiWordDetails>>();
+
+async function requestWordDetails(term: string, signal?: AbortSignal): Promise<AiWordDetails> {
+  const data = await postJson('/api/ai/word', { term }, undefined, signal);
   return parseAiWordDetails(data);
+}
+
+/**
+ * Generate definition, IPA transcription, example and related words for
+ * one term. Concurrent calls for the same term (case-insensitive) share
+ * one request unless the caller passes an AbortSignal — cancellable
+ * calls are never shared, so one caller's cancel cannot strand another.
+ */
+export function fetchWordDetails(term: string, signal?: AbortSignal): Promise<AiWordDetails> {
+  if (signal) return requestWordDetails(term, signal);
+  const key = normalizeTermKey(term);
+  const existing = inflightWordDetails.get(key);
+  if (existing) return existing;
+  const pending = requestWordDetails(term);
+  inflightWordDetails.set(key, pending);
+  // Attached before the promise is returned, so cleanup runs before any
+  // awaiter's continuation: a call made right after settle refetches.
+  const cleanup = () => {
+    if (inflightWordDetails.get(key) === pending) inflightWordDetails.delete(key);
+  };
+  void pending.then(cleanup, cleanup);
+  return pending;
+}
+
+export type WordDetailsBatchItem =
+  | { term: string; ok: true; details: AiWordDetails }
+  | { term: string; ok: false; error: string };
+
+export interface WordDetailsBatchOptions {
+  /** Max simultaneous requests (default 3 — kind to free-tier rate limits). */
+  concurrency?: number;
+  signal?: AbortSignal;
+  onProgress?: (completed: number, total: number) => void;
+}
+
+/**
+ * Generate details for a list of bare terms (import AI-fill) with bounded
+ * concurrency. Terms are deduped case-insensitively; each item resolves
+ * independently so one bad term never loses the rest of the batch.
+ * Aborting stops new requests; items never started resolve as cancelled.
+ */
+export async function fetchWordDetailsMany(
+  terms: string[],
+  options: WordDetailsBatchOptions = {},
+): Promise<WordDetailsBatchItem[]> {
+  const { concurrency = 3, signal, onProgress } = options;
+  const unique: string[] = [];
+  const seen = new Set<string>();
+  for (const term of terms) {
+    const key = normalizeTermKey(term);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    unique.push(term.trim());
+  }
+  const results: WordDetailsBatchItem[] = unique.map((term) => ({
+    term,
+    ok: false,
+    error: 'Generation cancelled.',
+  }));
+  let nextIndex = 0;
+  let completed = 0;
+  async function worker(): Promise<void> {
+    while (nextIndex < unique.length) {
+      if (signal?.aborted) return;
+      const index = nextIndex;
+      nextIndex += 1;
+      const term = unique[index]!;
+      try {
+        const details = await requestWordDetails(term, signal);
+        results[index] = { term, ok: true, details };
+      } catch (error) {
+        results[index] = {
+          term,
+          ok: false,
+          error:
+            error instanceof AiError
+              ? error.message
+              : 'AI generation is unavailable right now. You can fill the form in manually.',
+        };
+      }
+      completed += 1;
+      onProgress?.(completed, unique.length);
+    }
+  }
+  const workerCount = Math.max(1, Math.min(concurrency, unique.length));
+  await Promise.all(Array.from({ length: workerCount }, () => worker()));
+  return results;
 }
 
 let scenarioCounter = 0;
@@ -175,10 +281,13 @@ export async function fetchScenarios(
   const data = await postJson(
     '/api/ai/scenarios',
     {
-      words: words.slice(0, 60).map((word) => ({
+      // Cap the payload: 40 words with 140-char definitions grounds three
+      // scenarios without sending the whole library (the server trims to
+      // the same limits as a second line of defence).
+      words: words.slice(0, 40).map((word) => ({
         id: word.id,
         term: word.term,
-        definition: word.definition,
+        definition: word.definition.slice(0, 140),
         collectionId: word.collectionId,
       })),
       collections: collections.map((collection) => ({ id: collection.id, name: collection.name })),

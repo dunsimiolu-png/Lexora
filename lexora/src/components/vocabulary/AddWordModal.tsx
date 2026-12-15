@@ -1,8 +1,9 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Sparkles } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { Dialog } from '../ui/Dialog';
 import { AiError, fetchWordDetails } from '../../lib/ai';
+import { useDelayedFlag } from '../../hooks/useDelayedFlag';
 import type { Collection, PartOfSpeech, VocabularyWord } from '../../types/vocabulary';
 
 /** Fields collected by the word form (id/schedule/addedAt are derived or preserved). */
@@ -83,6 +84,10 @@ export function AddWordModal({
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const termRef = useRef<HTMLInputElement>(null);
   const definitionRef = useRef<HTMLTextAreaElement>(null);
+  const termValueRef = useRef(initialWord?.term ?? '');
+  const aiControllerRef = useRef<AbortController | null>(null);
+  const aiRunRef = useRef(0);
+  const showAiSlowHint = useDelayedFlag(aiGenerating);
 
   const initialSnapshot = useMemo(
     () =>
@@ -113,7 +118,16 @@ export function AddWordModal({
     ? collections.find((collection) => collection.id === duplicate.collectionId)?.name
     : undefined;
 
-  /** Fill definition, IPA, POS, example, synonyms and collocations from AI. */
+  // Cancel any in-flight AI request when the dialog closes/unmounts.
+  useEffect(() => () => aiControllerRef.current?.abort(), []);
+
+  /**
+   * Fill definition, IPA, POS, example, synonyms and collocations from AI.
+   * A new run supersedes (aborts) the previous one, and a result is only
+   * applied while the term field still holds the word it was generated
+   * for — editing the word mid-generation never fills fields for the
+   * wrong entry.
+   */
   async function handleAiFill() {
     const wanted = term.trim();
     if (!wanted) {
@@ -121,11 +135,21 @@ export function AddWordModal({
       termRef.current?.focus();
       return;
     }
+    aiControllerRef.current?.abort();
+    const controller = new AbortController();
+    aiControllerRef.current = controller;
+    aiRunRef.current += 1;
+    const runId = aiRunRef.current;
     setAiGenerating(true);
     setAiError(null);
     setAiFilled(false);
     try {
-      const details = await fetchWordDetails(wanted);
+      const details = await fetchWordDetails(wanted, controller.signal);
+      if (aiRunRef.current !== runId) return;
+      if (termValueRef.current.trim().toLowerCase() !== wanted.toLowerCase()) {
+        setAiError('The word changed while generating, so nothing was filled in. Generate again for the current word.');
+        return;
+      }
       setPhonetic(details.phonetic);
       setPartOfSpeech(details.partOfSpeech);
       setDefinition(details.definition);
@@ -135,13 +159,14 @@ export function AddWordModal({
       setFieldErrors((prev) => ({ ...prev, definition: undefined }));
       setAiFilled(true);
     } catch (error) {
+      if (aiRunRef.current !== runId || controller.signal.aborted) return;
       setAiError(
         error instanceof AiError
           ? error.message
           : 'AI generation is unavailable right now. You can fill the form in manually.',
       );
     } finally {
-      setAiGenerating(false);
+      if (aiRunRef.current === runId) setAiGenerating(false);
     }
   }
 
@@ -211,6 +236,7 @@ export function AddWordModal({
               ref={termRef}
               value={term}
               onChange={(event) => {
+                termValueRef.current = event.target.value;
                 setTerm(event.target.value);
                 if (fieldErrors.term) setFieldErrors((prev) => ({ ...prev, term: undefined }));
               }}
@@ -243,6 +269,11 @@ export function AddWordModal({
               {aiError && !aiGenerating && (
                 <p role="alert" className="mt-1.5 text-sm font-bold text-error-ink">
                   {aiError}
+                </p>
+              )}
+              {aiGenerating && showAiSlowHint && (
+                <p role="status" className="mt-1.5 text-sm text-ink-secondary">
+                  Still generating — the AI can take a few seconds…
                 </p>
               )}
             </div>

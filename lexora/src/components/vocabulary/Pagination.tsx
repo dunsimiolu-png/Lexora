@@ -80,7 +80,7 @@ export function Pagination({
               onClick={() => onPageChange(item)}
               className={`grid h-10 min-w-10 place-items-center rounded-lg px-2 font-mono text-xs tabular-nums transition-colors focus-visible:ring-2 focus-visible:ring-lexora focus-visible:outline-none ${
                 item === page
-                  ? 'bg-lexora font-bold text-white'
+                  ? 'bg-lexora-fill font-bold text-white'
                   : 'border border-border-subtle bg-surface font-semibold text-ink-secondary hover:border-lexora/40 hover:text-lexora'
               }`}
             >

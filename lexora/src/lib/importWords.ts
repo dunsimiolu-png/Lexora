@@ -44,17 +44,45 @@ function isHeaderLine(parts: string[]): boolean {
   return parts.every((part) => HEADER_WORDS.has(part.trim().toLowerCase().replace(/s$/, '')));
 }
 
+/** Split pasted text into lines (1-based numbers preserved by callers). */
+function toContentLines(text: string): { line: number; text: string }[] {
+  const lines = text.split(/\r?\n/);
+  // A trailing newline does not create an extra blank line.
+  if (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
+  return lines.map((raw, index) => ({ line: index + 1, text: raw.trim() }));
+}
+
+export interface BareTerm {
+  line: number;
+  term: string;
+}
+
+/**
+ * Lines that are a bare word/phrase with no separator — candidates for
+ * AI definition filling. Blank lines and a lone header word are not
+ * terms. Order and duplicates are preserved; callers dedupe.
+ */
+export function findBareTerms(text: string): BareTerm[] {
+  const terms: BareTerm[] = [];
+  for (const { line, text: trimmed } of toContentLines(text)) {
+    if (trimmed === '' || splitLine(trimmed) !== null) continue;
+    // A bare TERM is word/phrase-sized; long separator-less lines are
+    // malformed sentences, not words to generate definitions for.
+    if (trimmed.length > 40) continue;
+    if (HEADER_WORDS.has(trimmed.toLowerCase().replace(/s$/, ''))) continue;
+    terms.push({ line, term: trimmed });
+  }
+  return terms;
+}
+
 export function parseImportText(text: string): ImportParseResult {
   const rows: ImportRow[] = [];
   const errors: { line: number; reason: string }[] = [];
   let blankLines = 0;
   let firstContentSeen = false;
 
-  const lines = text.split(/\r?\n/);
-  // A trailing newline does not create an extra blank line.
-  if (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
-  lines.forEach((rawLine, index) => {
-    const line = rawLine.trim();
+  toContentLines(text).forEach(({ line: lineNumber, text: line }) => {
+    const index = lineNumber - 1;
     if (line === '') {
       blankLines += 1;
       return;
