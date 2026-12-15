@@ -1,0 +1,16 @@
+# Dependencies and build output (the app itself lives in lexora/,
+# which also keeps its own .gitignore)
+node_modules/
+dist/
+*.log
+logs/
+
+# Environment files (secrets) — never commit real env files;
+# the .example template is safe to commit
+.env*
+!.env.example
+
+# Stray pre-project scaffolding at the repo root — the real app
+# (with its own package.json) lives in lexora/
+/package.json
+/package-lock.json
