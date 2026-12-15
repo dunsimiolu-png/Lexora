@@ -154,3 +154,9 @@ export async function callAiJson(messages: ChatMessage[]): Promise<Record<string
 export function isAiHttpError(error: unknown): error is AiHttpError {
   return isRecord(error) && typeof error.status === 'number' && typeof error.message === 'string';
 }
+
+/** This module is a shared helper, not an endpoint. */
+export default function sharedHelperNotEndpoint(): void {
+  // No-op default export so Vercel does not treat this file as a
+  // broken function route; real handlers live in api/ai/*.
+}

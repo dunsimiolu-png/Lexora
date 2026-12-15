@@ -11,7 +11,7 @@ import {
   readJsonBody,
   sendError,
   type AiHttpError,
-} from '../_ai.ts';
+} from '../ai-shared.ts';
 
 interface Req {
   method?: string;

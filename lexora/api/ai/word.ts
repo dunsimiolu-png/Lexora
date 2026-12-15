@@ -2,7 +2,7 @@
  * POST /api/ai/word { term }
  * Returns generated vocabulary entry parts as JSON:
  * { phonetic, partOfSpeech, definition, exampleSentence, synonyms, collocations }
- * The API key stays server-side (see ../_ai.ts).
+ * The API key stays server-side (see ../ai-shared.ts).
  */
 import {
   callAiJson,
@@ -13,7 +13,7 @@ import {
   readJsonBody,
   sendError,
   type AiHttpError,
-} from '../_ai.ts';
+} from '../ai-shared.ts';
 
 interface Req {
   method?: string;
