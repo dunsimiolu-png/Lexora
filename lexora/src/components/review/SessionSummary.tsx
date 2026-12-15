@@ -110,8 +110,8 @@ export function SessionSummary({ stats, attempts, heldCards, onExit }: SessionSu
       )}
 
       <p className="mt-6 text-xs text-ink-secondary">
-        Schedules and history are kept in memory for this prototype session —
-        they reset on reload.
+        Schedules and history are saved in this browser (local storage) —
+        they survive reloads on this device.
       </p>
 
       <div className="mt-6">

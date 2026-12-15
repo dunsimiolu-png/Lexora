@@ -11,25 +11,37 @@ import { getCardStatus, getMasteryPercent } from '../lib/reviewScheduler';
 import type { Collection, VocabularyStats, VocabularyWord } from '../types/vocabulary';
 
 export interface VocabularyPageProps {
-  /** Sample words from App (replaced by Supabase data in a later phase). */
   words: VocabularyWord[];
   collections: Collection[];
   /** Derived from the same dataset in App — see getVocabularyStats. */
   stats: VocabularyStats;
+  /** Open the Add Word dialog. */
+  onAddWord: () => void;
+  /** Open the word detail page for a word. */
+  onOpenWord: (wordId: string) => void;
+  /** Collection preselected when arriving from the Collections page. */
+  initialCollectionId?: string;
 }
 
 const PAGE_SIZE = 8;
 
 /**
- * My Vocabulary workspace (Phase 3): summary strip plus a toolbar-driven
- * word table. All filtering/sorting/pagination happens client-side over
- * the sample dataset with derived counts — Add/Import remain disabled
- * "Soon" placeholders until their flows are built.
+ * My Vocabulary workspace: summary strip plus a toolbar-driven word
+ * table. All filtering/sorting/pagination happens client-side with
+ * derived counts. Add Word opens the add dialog; Import remains a
+ * disabled "Soon" placeholder until its flow is built.
  */
-export function VocabularyPage({ words, collections, stats }: VocabularyPageProps) {
+export function VocabularyPage({
+  words,
+  collections,
+  stats,
+  onAddWord,
+  onOpenWord,
+  initialCollectionId,
+}: VocabularyPageProps) {
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
-  const [collectionId, setCollectionId] = useState('all');
+  const [collectionId, setCollectionId] = useState(initialCollectionId ?? 'all');
   const [sort, setSort] = useState<VocabSortKey>('date-desc');
   const [page, setPage] = useState(1);
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -130,13 +142,13 @@ export function VocabularyPage({ words, collections, stats }: VocabularyPageProp
     <div className="space-y-6 sm:space-y-8">
       <PageHeader
         title="My Vocabulary"
-        subtitle={`Build, organise and master your personal lexicon — ${stats.totalWords} saved sampled words.`}
+        subtitle={`Build, organise and master your personal lexicon — ${stats.totalWords} saved words.`}
         actions={
           <>
             <Button variant="secondary" icon={Upload} soon>
               Import Words
             </Button>
-            <Button variant="primary" icon={Plus} soon>
+            <Button variant="primary" icon={Plus} onClick={onAddWord}>
               Add Word
             </Button>
           </>
@@ -169,9 +181,11 @@ export function VocabularyPage({ words, collections, stats }: VocabularyPageProp
 
         <VocabTable
           words={pagedWords}
+          collections={collections}
           expandedId={expandedId}
           onToggleExpand={toggleExpand}
           onClearFilters={clearFilters}
+          onOpenWord={onOpenWord}
         />
 
         <Pagination

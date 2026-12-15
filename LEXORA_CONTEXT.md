@@ -57,14 +57,14 @@ No billing, accounts, or feature-gating exist in the code yet.
 | Pronunciation via browser `speechSynthesis` | ✅ Implemented (Phase 2) |
 | Practice scenario list on Dashboard | ⚠️ Preview only — buttons disabled “Soon” |
 | My Vocabulary page (summary, search/filter/sort, table, pagination, expandable detail) | ✅ Implemented (Phase 3) |
-| Collections page | 🚧 “Coming soon” placeholder page |
-| Practice Centre page | 🚧 “Coming soon” placeholder page |
-| Learning Progress page | 🚧 “Coming soon” placeholder page |
-| Save Word / Begin Review / Add Word / Import Words | ⚠️ Disabled “Soon” buttons only |
-| Word detail view | ❌ Not built (planned) |
-| Review/practice flows (quiz, fill-in-blank, sentence building) | ❌ Not built (planned) |
-| Collections management (create/edit words) | ❌ Not built (planned) |
-| Authentication, database, persistence | ❌ Not built — Supabase planned |
+| Collections page | ✅ Implemented (post-Phase-6 slice: create/delete, word lists) |
+| Practice Centre page | ✅ Implemented (post-Phase-6 slice: MCQ, type-the-word, fill-the-blank) |
+| Learning Progress page | ✅ Implemented (post-Phase-6 slice: derived from schedules + review log) |
+| Save Word / Begin Review / Add Word / Import Words | Begin Review ✅ (Phase 6); Add Word ✅ (post-Phase-6 slice); Save Word / Import Words ⚠️ still “Soon” |
+| Word detail view | ✅ Implemented (post-Phase-6 slice; term click in table) |
+| Review/practice flows (quiz, fill-in-blank, sentence building) | ✅ Review (Phase 6) + quiz/fill-in-blank/type (post-Phase-6 slice); sentence-building ❌ |
+| Collections management (create/edit words) | ✅ Create/delete collections (post-Phase-6 slice); edit/rename ❌ |
+| Authentication, database, persistence | ⚠️ Local persistence ✅ (localStorage, post-Phase-6 slice); Supabase schema drafted (`lexora/supabase/schema.sql`), auth/accounts ❌ |
 | Free/Premium gating, billing | ❌ Not built (planned) |
 | AI features (scenarios, sentence feedback) | ❌ Not built (planned, Premium) |
 
@@ -421,9 +421,9 @@ permission-guarded during Phases 1–2, so they remain as a cleanup task.
   min(10, reps·2)), 0, 99)`. Labelled “Review progress” /
   “Memory strength estimate” — explicitly *not* objective mastery, and
   never feeds scheduling. `getCardStatus`: new / mastered (≥80) / learning.
-- **Tests:** dev-only `vitest` added (`npm test`, 26 tests in
-  `src/lib/reviewScheduler.test.ts`, `src/lib/reviewRatings.test.ts`
-  and `src/utils/formatDateTime.test.ts`): all 16 state×rating
+- **Tests:** dev-only `vitest` added (`npm test`, 45 tests across
+  `reviewScheduler`, `reviewRatings`, `formatDateTime`, `persistence`,
+  `practice` suites and `useReviewSession` hook tests): all 16 state×rating
   transitions with exact intervals/ease/due offsets, ease/interval
   clamps, due inclusivity, preview≡apply + no-mutation, queue order,
   Again step due-times, mastery formula points, schedule-invariant
@@ -460,8 +460,8 @@ permission-guarded during Phases 1–2, so they remain as a cleanup task.
   derived percent, toolbar sort label “Review progress (High to Low)”.
   Seed schedules in `mockVocabulary.ts` are relative to page load so the
   demo always has 4 due + 3 new.
-- **Verification:** `npm test` ✅ 26/26; build ✅ (CSS 32.74 kB · JS
-  293.55 kB); ESLint ✅. Browser (text snapshots): Dashboard “4 due +
+- **Verification:** `npm test` ✅ 45/45; build ✅ (CSS 34.47 kB · JS
+  324.13 kB); ESLint ✅. Browser (text snapshots): Dashboard “4 due +
   3 new”, Begin Review (7), equivocal estimate 64%; session front/back
   with correct previews (advocate 10m/4d/7d/9d; equivocal 10m/14d/29d/38d;
   new card 10m/1d/1d/4d); Again held a card without completing it;
@@ -571,7 +571,7 @@ All commands run from `lexora/`:
 | Phase 3 | ✅ Pass — CSS 29.26 kB, JS 269.65 kB | ✅ Pass, 0 warnings |
 | Phase 4 | ✅ Pass — CSS 29.32 kB, JS 269.69 kB | ✅ Pass, 0 warnings |
 | Phase 5 | ✅ Pass — CSS 30.54 kB, JS 277.61 kB | ✅ Pass, 0 warnings |
-| Phase 6 | ✅ Pass — CSS 32.74 kB, JS 293.55 kB; `npm test` ✅ 26/26 (Vitest) | ✅ Pass, 0 warnings |
+| Phase 6 + post-slice | ✅ Pass — CSS 34.47 kB, JS 324.13 kB; `npm test` ✅ 45/45 (Vitest) | ✅ Pass, 0 warnings |
 
 Phase 2 was additionally smoke-tested in a real browser (dev server on
 `localhost:5173`): correct title, zero console errors, all derived figures
@@ -621,8 +621,9 @@ pretend to work)**
   time, 8 words per page, search covers term/definition/phonetic only,
   one collection per word, no editing/deleting.
 - Any persistence: all state is in-memory sample data. Review schedules
-  live in App state for the visit only; a reload resets everything
-  (stated honestly in the session summary).
+  persisted locally (localStorage `lexora:v1`: words, collections,
+  review log) and survive reloads on this device; a “Reset demo data”
+  control on Learning Progress restores the seeds.
 - Pronunciation depends on `speechSynthesis`; where unsupported the button
   renders disabled with an explanatory tooltip. Audio quality varies by OS.
 
@@ -651,16 +652,19 @@ Phases 0–2 are done. The remaining approved sequence:
   + flashcard session (Again/Hard/Good/Easy, learning steps, derived
   memory-strength estimate), Vitest coverage, Dashboard/Vocabulary
   migrated. Committed (see §12).
-- **Later (product vision, designs not yet approved):** word detail page,
-  Add Word flow, Practice Centre
-  exercises (fill-in-blank, sentence-building, scenario quizzes), real
-  Collections management, Learning Progress analytics, sentence-writing
-  with feedback, Supabase auth + database replacing `mockVocabulary.ts`,
-  Premium gating and AI features.
+- **Post-Phase-6 slice** ✅ (§12): local persistence, word detail page,
+  Add Word flow, real Collections (create/delete), Practice Centre
+  (multiple-choice / type-the-word / fill-the-blank), Learning Progress
+  analytics from the review log, error boundary, hook tests.
+- **Later (not yet built):** sentence-building exercises and
+  sentence-writing with feedback, Import Words, Save Word, collection
+  rename/edit, Supabase auth + database replacing local storage (schema
+  drafted in `lexora/supabase/schema.sql`; needs the owner's Supabase
+  project keys in `lexora/.env.local`), Premium gating and AI features.
 
 ---
 
-## 12. Phase 6 complete and committed; next: persistence phase design (approval required)
+## 12. Phase 6 complete and committed; post-slice shipped; next: Supabase wiring (needs project keys)
 
 **Implemented:** `VocabularyPage` is now the real Phase-3 workspace
 (summary strip + toolbar + table + pagination) reusing the Phase-1/2
@@ -719,8 +723,9 @@ point.)
 **Phase 6 implemented:** the Anki-inspired redesign replacing Phase 5's
 percentage model (see §6 “Phase 6”) — pure SM-2-style scheduler with
 injected `now`, flashcard session with learning steps, derived
-memory-strength estimate, Vitest suite (26 tests), Dashboard/Vocabulary
-migrated. Tests ✅, build ✅ (CSS 32.74 kB · JS 293.55 kB), ESLint ✅;
+memory-strength estimate, Vitest suite (26 tests then; 45 after the
+post-slice), Dashboard/Vocabulary migrated. Tests ✅, build ✅ (CSS
+32.74 kB · JS 293.55 kB at Phase 6), ESLint ✅;
 browser-verified via text snapshots (Dashboard counts, previews, held
 Again card, session summary, Vocabulary detail). Committed on
 approval; not pushed.
@@ -738,12 +743,28 @@ in `lib/reviewRatings.ts` (`RATING_KEYS`/`RATING_BY_KEY`, consumed by
 per render in `App`/`VocabTable`/`Flashcard`, and removal of the
 write-only review-history state in `App` (the scheduler's log draft
 remains the history record for the future persistence phase). Tests ✅
-26/26 (added invariant, formatter and rating-mapping suites); build ✅;
+26/26 at that point (added invariant, formatter and rating-mapping
+suites); build ✅;
 ESLint ✅; browser smoke ✅ (Dashboard, Vocabulary, flashcard + rating
 previews render on seed data with no invariant throws).
 
-**Next:** §11
-“Later” items need their own approved designs (word detail page, Add Word
-flow, Practice Centre, Collections, Learning Progress). Still out of
-scope until approved: persistence (localStorage/Supabase), router, auth,
-FSRS. Do not start backend/persistence work without approval.
+**Post-Phase-6 slice (same commit as this note):** local persistence
+(`src/lib/persistence.ts`, localStorage `lexora:v1` — words incl.
+schedules, collections, review log; fail-safe load with seed fallback;
+versioned), real Collections page (create/delete with word
+reassignment), Practice Centre (`src/lib/practice.ts` + page: multiple
+choice, type-the-word, fill-the-blank; practice never touches
+schedules), word detail page (term click) and Add Word dialog,
+Learning Progress derived from schedules + review log (incl. reset
+demo data), `ErrorBoundary` around page content, and hook tests
+(`useReviewSession.test.tsx`, jsdom + Testing Library devDeps).
+Supabase schema drafted at `lexora/supabase/schema.sql` with RLS;
+wiring awaits the owner's project URL/anon key (`.env.example`).
+Tests ✅ 45/45, build ✅, ESLint ✅, browser-verified live (persisted
+rating survives reload, add-word → detail, collection create/delete,
+all three practice modes, progress stats, reset).
+
+**Next:** Supabase wiring once project keys are provided (auth +
+replace local adapter; schema ready). Still out of scope until
+approved: router, FSRS, Premium/AI. Import Words and Save Word remain
+“Soon” placeholders.

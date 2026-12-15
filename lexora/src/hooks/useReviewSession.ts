@@ -137,7 +137,10 @@ export function useReviewSession(words: VocabularyWord[], onReview: ReviewHandle
         return;
       }
       if (!revealed) {
-        if ((event.key === ' ' || event.key === 'Enter') && !target?.closest('button')) {
+        if (
+          (event.key === ' ' || event.key === 'Enter') &&
+          !(target instanceof Element && target.closest('button'))
+        ) {
           event.preventDefault();
           showAnswer();
         }

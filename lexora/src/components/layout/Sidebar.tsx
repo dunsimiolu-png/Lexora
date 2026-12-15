@@ -18,7 +18,8 @@ export type PageKey =
   | 'collections'
   | 'practice'
   | 'progress'
-  | 'review';
+  | 'review'
+  | 'word';
 
 interface NavItem {
   key: PageKey;

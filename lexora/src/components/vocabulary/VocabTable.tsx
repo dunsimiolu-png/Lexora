@@ -3,7 +3,6 @@ import { ChevronDown, SearchX, Volume2 } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { ProgressBar } from '../ui/ProgressBar';
 import { StatusPill } from '../ui/StatusPill';
-import { getCollectionById } from '../../data/mockVocabulary';
 import {
   cardStateLabel,
   getCardStatus,
@@ -13,11 +12,15 @@ import {
 import { highlightTerm } from '../../utils/highlightTerm';
 import { isSpeechSynthesisSupported, speakTerm } from '../../utils/pronounce';
 import { formatDate, formatDateTime } from '../../utils/formatDateTime';
-import type { PartOfSpeech, VocabularyWord } from '../../types/vocabulary';
+import type { Collection, PartOfSpeech, VocabularyWord } from '../../types/vocabulary';
 
 export interface VocabTableProps {
   /** The current page of filtered words. */
   words: VocabularyWord[];
+  /** All collections, used to resolve each word's collection chip. */
+  collections: Collection[];
+  /** Open the word detail page (term click). */
+  onOpenWord: (wordId: string) => void;
   /** Id of the expanded word, or null when nothing is expanded. */
   expandedId: string | null;
   onToggleExpand: (id: string) => void;
@@ -47,7 +50,14 @@ const actionButtonClasses =
  * speech) and expanding an inline detail panel with the example sentence,
  * synonyms, collocations, review progress and next-review timing.
  */
-export function VocabTable({ words, expandedId, onToggleExpand, onClearFilters }: VocabTableProps) {
+export function VocabTable({
+  words,
+  collections,
+  expandedId,
+  onToggleExpand,
+  onClearFilters,
+  onOpenWord,
+}: VocabTableProps) {
   const speechSupported = isSpeechSynthesisSupported();
   // One `now` for the whole render: every row judges due-ness against
   // the same instant instead of sampling the clock per row.
@@ -105,7 +115,7 @@ export function VocabTable({ words, expandedId, onToggleExpand, onClearFilters }
             words.map((word) => {
               const status = getCardStatus(word.schedule);
               const dueNow = isDue(word.schedule, now);
-              const collection = getCollectionById(word.collectionId);
+              const collection = collections.find((c) => c.id === word.collectionId);
               const isExpanded = word.id === expandedId;
 
               return (
@@ -116,7 +126,14 @@ export function VocabTable({ words, expandedId, onToggleExpand, onClearFilters }
                     }`}
                   >
                     <td className="py-4 pr-3 pl-5 font-bold whitespace-nowrap text-ink-primary">
-                      {word.term}
+                      <button
+                        type="button"
+                        onClick={() => onOpenWord(word.id)}
+                        aria-label={`View details for ${word.term}`}
+                        className="transition-colors hover:text-lexora focus-visible:ring-2 focus-visible:ring-lexora focus-visible:outline-none"
+                      >
+                        {word.term}
+                      </button>
                     </td>
                     <td className="hidden px-2 py-4 font-mono text-xs whitespace-nowrap text-ink-muted md:table-cell">
                       {word.phonetic}
