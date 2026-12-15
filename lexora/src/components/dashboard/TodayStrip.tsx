@@ -60,7 +60,7 @@ export function TodayStrip({
               {stats.averageMastery}%
             </p>
             <p className="text-[11px] font-extrabold tracking-wider text-ink-muted uppercase">
-              Avg. mastery
+              Avg. memory strength
             </p>
           </div>
         </div>

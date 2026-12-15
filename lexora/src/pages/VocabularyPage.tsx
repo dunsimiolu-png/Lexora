@@ -7,7 +7,7 @@ import { VocabSummary } from '../components/vocabulary/VocabSummary';
 import { VocabTable } from '../components/vocabulary/VocabTable';
 import { VocabToolbar } from '../components/vocabulary/VocabToolbar';
 import type { StatusFilter, VocabSortKey } from '../components/vocabulary/VocabToolbar';
-import { getMasteryStatus } from '../data/mockVocabulary';
+import { getCardStatus, getMasteryPercent } from '../lib/reviewScheduler';
 import type { Collection, VocabularyStats, VocabularyWord } from '../types/vocabulary';
 
 export interface VocabularyPageProps {
@@ -94,7 +94,7 @@ export function VocabularyPage({ words, collections, stats }: VocabularyPageProp
       mastered: 0,
     };
     for (const word of searchedWords) {
-      counts[getMasteryStatus(word)] += 1;
+      counts[getCardStatus(word.schedule)] += 1;
     }
     return counts;
   }, [searchedWords]);
@@ -103,14 +103,17 @@ export function VocabularyPage({ words, collections, stats }: VocabularyPageProp
     const filtered =
       statusFilter === 'all'
         ? searchedWords
-        : searchedWords.filter((word) => getMasteryStatus(word) === statusFilter);
+        : searchedWords.filter((word) => getCardStatus(word.schedule) === statusFilter);
 
     return [...filtered].sort((a, b) => {
       switch (sort) {
         case 'alpha-asc':
           return a.term.localeCompare(b.term);
         case 'mastery-desc':
-          return b.mastery - a.mastery || a.term.localeCompare(b.term);
+          return (
+            getMasteryPercent(b.schedule) - getMasteryPercent(a.schedule) ||
+            a.term.localeCompare(b.term)
+          );
         case 'date-desc':
           return b.addedAt.localeCompare(a.addedAt) || a.term.localeCompare(b.term);
       }

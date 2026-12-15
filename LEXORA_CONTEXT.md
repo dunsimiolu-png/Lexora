@@ -389,6 +389,86 @@ permission-guarded during Phases 1–2, so they remain as a cleanup task.
   the running preview into the review session (Word 1 of 4,
   “perspicacious”, Reveal shown) — entry flow human-verified; automated
   clicks remain tooling-blocked.
+- **Superseded by Phase 6:** the percentage deltas and boolean
+  `dueForReview` were replaced entirely (user tested Phase 5 and found it
+  quiz-like). Kept here as history; rollback point is commit `5b4f1a3`.
+
+### Phase 6 — Anki-inspired spaced-repetition redesign ✅
+
+- **Why:** user tested Phase 5 and rejected percentage-based ratings.
+  Approved redesign: flashcard-first recall with four self-ratings
+  (Again/Hard/Good/Easy), real scheduling (due dates, intervals, ease),
+  explicit card states. Simplified SM-2 (not FSRS — deferred; the
+  scheduler module boundary allows a later swap). No persistence/backend
+  this phase; in-memory only, reset on reload (stated in the UI).
+- **Pure scheduler** `src/lib/reviewScheduler.ts` (+ types in
+  `src/types/review.ts`): no React, no clock reads — every function takes
+  injected `now`; ISO timestamps; exact-ms day math; no mutation.
+  Exports: `createReviewSchedule`, `previewRatings`, `applyRating(wordId,
+  schedule, rating, now)` → `{ schedule, log }`, `isDue`,
+  `buildReviewQueue`, `getMasteryPercent`, `getCardStatus`,
+  `formatIntervalLabel`, `cardStateLabel`. Preview and apply share one
+  internal `transition`, so previewed intervals always equal applied ones.
+- **Algorithm:** 10-minute learning step; new-card graduation Hard/Good
+  1d, Easy 4d; review Hard `round(I×1.2)`, Good `round(I×EF)`, Easy
+  `round(I×EF×1.3)`; relearning graduation 50%/80%/100% of retained
+  interval (mins 1d/1d/4d). Ease start 2.5, clamp 1.3–2.8 (Hard −0.15,
+  lapse −0.2, Easy +0.15); interval cap 365d. States `new | learning |
+  review | relearning` are distinct (relearning retains its interval +
+  lapse count; never conflated with new).
+- **Derived display metric:** `getMasteryPercent(schedule)` — new 0,
+  learning 15, relearning 35, review `clamp(round(35 + 55·I/(I+20) +
+  min(10, reps·2)), 0, 99)`. Labelled “Review progress” /
+  “Memory strength estimate” — explicitly *not* objective mastery, and
+  never feeds scheduling. `getCardStatus`: new / mastered (≥80) / learning.
+- **Tests:** dev-only `vitest` added (`npm test`, 26 tests in
+  `src/lib/reviewScheduler.test.ts`, `src/lib/reviewRatings.test.ts`
+  and `src/utils/formatDateTime.test.ts`): all 16 state×rating
+  transitions with exact intervals/ease/due offsets, ease/interval
+  clamps, due inclusivity, preview≡apply + no-mutation, queue order,
+  Again step due-times, mastery formula points, schedule-invariant
+  rejection, rating-key mapping, shared date formatting. All pass.
+- **Session hook** `src/hooks/useReviewSession.ts`: snapshots targeted
+  set at start (due by dueAt, then new by addedAt); progress = unique
+  completed vs targeted, attempts tracked separately; Again never
+  completes — card held on its 10-min step, re-inserted only when due
+  (re-evaluated at rating transitions, no polling); session completes
+  when no displayable cards remain and reports held cards. Keyboard:
+  Space/Enter reveal (native button activation preserved), 1–4 rate.
+- **Components** `src/components/review/`: `Flashcard` (front recall;
+  back = definition/example/synonyms/collocations/confusion note, raw
+  scheduling numbers in collapsed “Scheduling details”), `RatingBar`
+  (four ratings with live interval previews + key hints), `SessionSummary`
+  (elapsed, completed vs targeted, attempts, first-attempt recall, pass
+  rate, new learned, lapses, matured, held cards, attempt list).
+  `ReviewPage` rewritten as a thin shell over the hook. Subtle
+  `--animate-card-in` token in `index.css` (`motion-reduce:animate-none`).
+- **Integration:** `App` owns `words` (each embeds a `ReviewSchedule`).
+  The scheduler returns a log draft with every rating's outcome, but no
+  central history is collected yet — collecting it (with an `id`) is
+  part of the persistence phase (schedule→per-user `review_state`,
+  log→`review_log` when Supabase arrives); an earlier write-only
+  history state was removed in the hardening pass. `handleReviewWord`
+  applies via scheduler and returns the outcome. `getVocabularyStats(words, now)` gained
+  `sessionCount` (due + new) alongside separate `dueCount`/`newCount`.
+- **Consumers migrated** off `mastery`/`dueForReview`/`getMasteryStatus`/
+  `applyReviewRating` (all deleted): Dashboard subtitle + Begin Review
+  count (`sessionCount`, due/new still itemised), `WordInFocus`
+  (“Memory strength estimate”), `TodayStrip` (“Avg. memory strength”),
+  `VocabTable` (status pill, “Review progress” bar, next-review text,
+  state·interval·ease line), `VocabularyPage` status counts + sort by
+  derived percent, toolbar sort label “Review progress (High to Low)”.
+  Seed schedules in `mockVocabulary.ts` are relative to page load so the
+  demo always has 4 due + 3 new.
+- **Verification:** `npm test` ✅ 26/26; build ✅ (CSS 32.74 kB · JS
+  293.55 kB); ESLint ✅. Browser (text snapshots): Dashboard “4 due +
+  3 new”, Begin Review (7), equivocal estimate 64%; session front/back
+  with correct previews (advocate 10m/4d/7d/9d; equivocal 10m/14d/29d/38d;
+  new card 10m/1d/1d/4d); Again held a card without completing it;
+  completed session summary showed 3/4, 4 attempts, 75% first-attempt
+  recall, 2 new learned, 1 matured, held card with due time; Vocabulary
+  detail showed next-review date + interval/ease. Committed together
+  with the hardening pass (see §12). Rollback point `5b4f1a3`.
 
 ---
 
@@ -404,8 +484,10 @@ permission-guarded during Phases 1–2, so they remain as a cleanup task.
 3. **Mastery status is derived, never stored** (§8) so pills/counts/tabs
    cannot disagree with percentages.
 4. **All statistics are derived** by helpers in `data/mockVocabulary.ts`
-   (`getVocabularyStats`, `getStreakDays`, `getMasteryStatus`,
-   `getCollectionById`, `getFeaturedWord`). Components receive numbers via
+   (`getVocabularyStats`, `getStreakDays`, `getCollectionById`,
+   `getFeaturedWord`); status/percent derivation lives in the pure
+   scheduler (`getCardStatus`, `getMasteryPercent`, §6 Phase 6).
+   Components receive numbers via
    props. Never hardcode counts (the Stitch exports’ 418/486 contradictions
    are the cautionary tale).
 5. **No fake functionality.** Unbuilt actions use `Button soon` (disabled +
@@ -419,7 +501,8 @@ permission-guarded during Phases 1–2, so they remain as a cleanup task.
    `export interface XProps` beside each component; function components;
    props are typed — avoid `any`.
 8. **One `PageKey` source of truth** in `Sidebar.tsx`:
-   `'dashboard' | 'vocabulary' | 'collections' | 'practice' | 'progress'`.
+   `'dashboard' | 'vocabulary' | 'collections' | 'practice' | 'progress' | 'review'`
+   (`'review'` has no sidebar item; it is reached from Begin Review).
 9. **Styling:** prefer design tokens over arbitrary values; the exceptions
    noted in §3 (`#7A5200`, `#D98E00`) should be tokenised when next touched.
    Flat colour only — no gradients/glassmorphism.
@@ -443,9 +526,10 @@ to be replaced by a Supabase data layer with identical shapes later.
   corroborate, diverge, nuance, sustain, tentative. Every word has `term`,
   IPA `phonetic`, `partOfSpeech`, `definition`, `exampleSentence`,
   `synonyms[]`, `collocations[]`, optional `confusingWith {term, note}`,
-  `collectionId`, `mastery` 0–100, `dueForReview`, ISO `addedAt`
-  (2026-11-29 … 2026-12-14).
-- **Featured word:** `featuredWordId = 'equivocal'` (mastery 78, due).
+  `collectionId`, embedded `schedule` (Phase 6 `ReviewSchedule`, seeded
+  relative to page load), ISO `addedAt` (2026-11-29 … 2026-12-14).
+- **Featured word:** `featuredWordId = 'equivocal'` (interval 12d, due;
+  memory-strength estimate 64%).
 - **Practice scenarios (3):** Executive Briefing: Hedging & Precision
   (scenario-quiz, 6 min), Academic Critique & Synthesis (word-arrangement,
   4 min), Client Negotiation & Diplomacy (scenario-quiz, 5 min).
@@ -455,15 +539,18 @@ to be replaced by a Supabase data layer with identical shapes later.
 
 ### Derivation rules (exact)
 
-- `getMasteryStatus(word)`: `mastery === 0` → `new`; `1–79` → `learning`;
-  `≥ 80` → `mastered`.
-- `getVocabularyStats(words)` → `{ totalWords, newCount, learningCount,
-  masteredCount, dueCount, masteredRate (0–1), averageMastery (rounded) }`.
-  Current values: **total 16 · new 3** (laconic, nuance, tentative) ·
-  **learning 7 · mastered 6** (ostensibly 92, reconcile 88, meticulous 95,
-  pragmatic 84, eloquent 90, corroborate 86) · **due 4** (perspicacious,
-  equivocal, advocate, diverge — all currently `learning`) ·
-  **masteredRate 6/16 ≈ 38% · averageMastery 62%**.
+- Status/percent are derived from each word's `schedule` by the pure
+  scheduler (§6 Phase 6): `getCardStatus` → `new` if state `new`,
+  `mastered` if `getMasteryPercent ≥ 80`, else `learning`.
+- `getVocabularyStats(words, now)` → `{ totalWords, newCount,
+  learningCount, masteredCount, dueCount, sessionCount, masteredRate
+  (0–1), averageMastery (rounded mean estimate) }`. Seed values:
+  **total 16 · new 3** (laconic, nuance, tentative) · **learning 7**
+  (perspicacious, equivocal, resolute, advocate, ambivalent, diverge,
+  sustain) · **mastered 6** (ostensibly, reconcile, meticulous,
+  pragmatic, eloquent, corroborate) · **due 4** (perspicacious,
+  equivocal, advocate, diverge) · **session 7** (due + new) ·
+  **masteredRate 6/16 ≈ 38% · averageMastery 56%**.
 - `getStreakDays(days)`: consecutive `completed` days counting backwards
   from the last entry → currently **4** (Thu–Sun; Wed breaks the run).
   Completed days this week = **6 of 7**.
@@ -484,6 +571,7 @@ All commands run from `lexora/`:
 | Phase 3 | ✅ Pass — CSS 29.26 kB, JS 269.65 kB | ✅ Pass, 0 warnings |
 | Phase 4 | ✅ Pass — CSS 29.32 kB, JS 269.69 kB | ✅ Pass, 0 warnings |
 | Phase 5 | ✅ Pass — CSS 30.54 kB, JS 277.61 kB | ✅ Pass, 0 warnings |
+| Phase 6 | ✅ Pass — CSS 32.74 kB, JS 293.55 kB; `npm test` ✅ 26/26 (Vitest) | ✅ Pass, 0 warnings |
 
 Phase 2 was additionally smoke-tested in a real browser (dev server on
 `localhost:5173`): correct title, zero console errors, all derived figures
@@ -527,13 +615,14 @@ tooling (see §6 Phase 4).
 pretend to work)**
 
 - Save Word, scenario “Start”, Add Word, Import Words. (Begin Review is
-  real since Phase 5.)
+  real since Phase 5; flashcard/SM-2 scheduling since Phase 6.)
 - Collections / Practice Centre / Learning Progress pages (Coming Soon).
 - Vocabulary workspace scope limits (by design): one word expanded at a
   time, 8 words per page, search covers term/definition/phonetic only,
   one collection per word, no editing/deleting.
-- Any persistence: all state is in-memory sample data. Review ratings
-  mutate mastery for the visit only; a reload resets everything.
+- Any persistence: all state is in-memory sample data. Review schedules
+  live in App state for the visit only; a reload resets everything
+  (stated honestly in the session summary).
 - Pronunciation depends on `speechSynthesis`; where unsupported the button
   renders disabled with an explanatory tooltip. Audio quality varies by OS.
 
@@ -557,6 +646,11 @@ Phases 0–2 are done. The remaining approved sequence:
   tooling limits, §6) — or spot-check during Phase 5.
 - **Phase 5 — Review flow** ✅ (§6): session over due words with
   self-ratings updating mastery live; word state lifted into `App`.
+  (Its percentage model was then replaced — see Phase 6.)
+- **Phase 6 — SM-2 spaced-repetition redesign** ✅ (§6): pure scheduler
+  + flashcard session (Again/Hard/Good/Easy, learning steps, derived
+  memory-strength estimate), Vitest coverage, Dashboard/Vocabulary
+  migrated. Committed (see §12).
 - **Later (product vision, designs not yet approved):** word detail page,
   Add Word flow, Practice Centre
   exercises (fill-in-blank, sentence-building, scenario quizzes), real
@@ -566,7 +660,7 @@ Phases 0–2 are done. The remaining approved sequence:
 
 ---
 
-## 12. Phase 5 complete; next: Phase 6 (to be approved)
+## 12. Phase 6 complete and committed; next: persistence phase design (approval required)
 
 **Implemented:** `VocabularyPage` is now the real Phase-3 workspace
 (summary strip + toolbar + table + pagination) reusing the Phase-1/2
@@ -619,13 +713,37 @@ My Vocabulary)”, 36 files) created on `main` and pushed to
 **Phase 5 implemented:** the review flow (see §6 “Phase 5”) — due-word
 session with Again/Good/Easy self-ratings updating mastery live in App
 state; Dashboard “Begin Review” is real. Build ✅ CSS 30.54 kB ·
-JS 277.61 kB; ESLint ✅.
+JS 277.61 kB; ESLint ✅. (Commit `5b4f1a3`, pushed — the Phase 6 rollback
+point.)
 
-**Next:** Phase 6 scope to be approved (see §11 “Later” list — designs not
-yet approved for any of it; candidates: word detail page, Add Word flow,
-Practice Centre exercises, Collections management). Outstanding manual
-check: click through My Vocabulary in a real browser (preview
-screenshots/clicks were permission-/tooling-blocked). Add/Import flows, a separate
-word-detail page, editing/deleting, persistence, router and Supabase remain
-out of scope until their own later phases (§11). Do not start Phase 5 or any
-backend work without approval.
+**Phase 6 implemented:** the Anki-inspired redesign replacing Phase 5's
+percentage model (see §6 “Phase 6”) — pure SM-2-style scheduler with
+injected `now`, flashcard session with learning steps, derived
+memory-strength estimate, Vitest suite (26 tests), Dashboard/Vocabulary
+migrated. Tests ✅, build ✅ (CSS 32.74 kB · JS 293.55 kB), ESLint ✅;
+browser-verified via text snapshots (Dashboard counts, previews, held
+Again card, session summary, Vocabulary detail). Committed on
+approval; not pushed.
+
+**Phase 6 hardening (acceptance-review pass, same commit):** scheduler boundary
+invariants (`assertScheduleInvariants` in `reviewScheduler.ts`, enforced
+in `createReviewSchedule`/`previewRatings`/`applyRating` — fail-fast on
+invalid state/interval/due/ease combos instead of silent defaults;
+display readers stay non-throwing), graduation transition simplified
+(`repetitions = 1` is invariant for new/learning; Easy reuses
+`graduate()`), one shared `utils/formatDateTime.ts` replacing four
+per-component `Intl.DateTimeFormat` copies, rating↔key mapping unified
+in `lib/reviewRatings.ts` (`RATING_KEYS`/`RATING_BY_KEY`, consumed by
+`RatingBar` hints and the session keyboard handler), one `now` sampled
+per render in `App`/`VocabTable`/`Flashcard`, and removal of the
+write-only review-history state in `App` (the scheduler's log draft
+remains the history record for the future persistence phase). Tests ✅
+26/26 (added invariant, formatter and rating-mapping suites); build ✅;
+ESLint ✅; browser smoke ✅ (Dashboard, Vocabulary, flashcard + rating
+previews render on seed data with no invariant throws).
+
+**Next:** §11
+“Later” items need their own approved designs (word detail page, Add Word
+flow, Practice Centre, Collections, Learning Progress). Still out of
+scope until approved: persistence (localStorage/Supabase), router, auth,
+FSRS. Do not start backend/persistence work without approval.

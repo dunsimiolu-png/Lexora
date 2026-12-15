@@ -6,13 +6,14 @@
  * rows returned from Supabase without changing the UI components.
  */
 
-/** How well a word is known. Derived from `VocabularyWord.mastery` — see
- *  `getMasteryStatus` in the data layer — so a word's status can never
- *  disagree with its mastery percentage. */
-export type MasteryStatus = 'new' | 'learning' | 'mastered';
+import type { ReviewSchedule } from './review';
 
-/** Self-rating given to a word during a review session (Phase 5). */
-export type ReviewRating = 'again' | 'good' | 'easy';
+/**
+ * Display status derived from a word's `ReviewSchedule` — see
+ * `getCardStatus` in `src/lib/reviewScheduler.ts`. Scheduling state is
+ * the source of truth; this is only how it is labelled in the UI.
+ */
+export type MasteryStatus = 'new' | 'learning' | 'mastered';
 
 export type PartOfSpeech =
   | 'noun'
@@ -49,10 +50,8 @@ export interface VocabularyWord {
     note: string;
   };
   collectionId: string;
-  /** 0–100. 0 means never practised ("new"); 80+ counts as mastered. */
-  mastery: number;
-  /** Whether spaced repetition currently considers this word due. */
-  dueForReview: boolean;
+  /** Spaced-repetition progress for this word (Phase 6) — see types/review. */
+  schedule: ReviewSchedule;
   /** ISO date (yyyy-mm-dd) the word was added. */
   addedAt: string;
 }
@@ -91,6 +90,11 @@ export interface VocabularyStats {
   dueCount: number;
   /** masteredCount / totalWords, as a 0–1 fraction. */
   masteredRate: number;
-  /** Mean mastery across all words, rounded to a whole number. */
+  /**
+   * Mean derived memory-strength estimate across all words (0–99).
+   * Scheduling-derived indicator only — see getMasteryPercent.
+   */
   averageMastery: number;
+  /** Cards a review session would contain right now: due + new. */
+  sessionCount: number;
 }

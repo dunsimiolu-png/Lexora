@@ -132,7 +132,7 @@ export function VocabToolbar({
             >
               <option value="date-desc">Date Added (Newest)</option>
               <option value="alpha-asc">Alphabetical (A–Z)</option>
-              <option value="mastery-desc">Mastery (High to Low)</option>
+              <option value="mastery-desc">Review progress (High to Low)</option>
             </select>
           </div>
         </div>
@@ -141,7 +141,7 @@ export function VocabToolbar({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div
           role="group"
-          aria-label="Filter by mastery status"
+          aria-label="Filter by status"
           className="inline-flex flex-wrap gap-1 rounded-xl border border-border-subtle bg-lexora-bg p-1"
         >
           {statusTabs.map((tab) => {

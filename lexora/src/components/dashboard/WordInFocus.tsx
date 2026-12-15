@@ -2,6 +2,7 @@ import { Sparkles, Volume2 } from 'lucide-react';
 import { ProgressBar } from '../ui/ProgressBar';
 import { highlightTerm } from '../../utils/highlightTerm';
 import { isSpeechSynthesisSupported, speakTerm } from '../../utils/pronounce';
+import { getMasteryPercent } from '../../lib/reviewScheduler';
 import type { VocabularyWord } from '../../types/vocabulary';
 
 export interface WordInFocusProps {
@@ -13,10 +14,12 @@ export interface WordInFocusProps {
 
 /**
  * The featured word for today: pronunciation (real browser speech), meaning,
- * a contextual example, natural collocations and current mastery.
+ * a contextual example, natural collocations and the word's
+ * scheduling-derived memory strength estimate.
  */
 export function WordInFocus({ word, collectionName }: WordInFocusProps) {
   const speechSupported = isSpeechSynthesisSupported();
+  const memoryStrength = getMasteryPercent(word.schedule);
 
   function pronounce() {
     speakTerm(word.term);
@@ -116,14 +119,17 @@ export function WordInFocus({ word, collectionName }: WordInFocusProps) {
 
             <div className="border-t border-border-subtle pt-4">
               <p className="text-xs font-extrabold tracking-wider text-ink-muted uppercase">
-                Your mastery
+                Memory strength estimate
               </p>
               <ProgressBar
                 className="mt-2"
-                value={word.mastery}
-                label={`Mastery of ${word.term}`}
+                value={memoryStrength}
+                label={`Memory strength estimate for ${word.term}`}
                 showValue
               />
+              <p className="mt-1.5 text-xs text-ink-muted">
+                Estimated from its review schedule — not a test score.
+              </p>
             </div>
           </div>
         </div>

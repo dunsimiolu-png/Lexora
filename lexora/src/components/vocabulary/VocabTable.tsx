@@ -3,9 +3,16 @@ import { ChevronDown, SearchX, Volume2 } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { ProgressBar } from '../ui/ProgressBar';
 import { StatusPill } from '../ui/StatusPill';
-import { getCollectionById, getMasteryStatus } from '../../data/mockVocabulary';
+import { getCollectionById } from '../../data/mockVocabulary';
+import {
+  cardStateLabel,
+  getCardStatus,
+  getMasteryPercent,
+  isDue,
+} from '../../lib/reviewScheduler';
 import { highlightTerm } from '../../utils/highlightTerm';
 import { isSpeechSynthesisSupported, speakTerm } from '../../utils/pronounce';
+import { formatDate, formatDateTime } from '../../utils/formatDateTime';
 import type { PartOfSpeech, VocabularyWord } from '../../types/vocabulary';
 
 export interface VocabTableProps {
@@ -32,24 +39,19 @@ const headerClasses =
 const detailLabelClasses =
   'text-[11px] font-extrabold tracking-wider text-ink-muted uppercase';
 
-function formatDate(isoDate: string): string {
-  return new Intl.DateTimeFormat('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  }).format(new Date(`${isoDate}T00:00:00`));
-}
-
 const actionButtonClasses =
   'grid size-9 place-items-center rounded-lg text-ink-secondary transition-colors hover:bg-lexora-soft hover:text-lexora focus-visible:ring-2 focus-visible:ring-lexora focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-ink-secondary';
 
 /**
  * The word table. Row actions are only real ones: pronunciation (browser
  * speech) and expanding an inline detail panel with the example sentence,
- * synonyms, collocations and mastery for that word.
+ * synonyms, collocations, review progress and next-review timing.
  */
 export function VocabTable({ words, expandedId, onToggleExpand, onClearFilters }: VocabTableProps) {
   const speechSupported = isSpeechSynthesisSupported();
+  // One `now` for the whole render: every row judges due-ness against
+  // the same instant instead of sampling the clock per row.
+  const now = new Date();
 
   return (
     <div className="overflow-x-auto">
@@ -101,7 +103,8 @@ export function VocabTable({ words, expandedId, onToggleExpand, onClearFilters }
             </tr>
           ) : (
             words.map((word) => {
-              const status = getMasteryStatus(word);
+              const status = getCardStatus(word.schedule);
+              const dueNow = isDue(word.schedule, now);
               const collection = getCollectionById(word.collectionId);
               const isExpanded = word.id === expandedId;
 
@@ -218,20 +221,32 @@ export function VocabTable({ words, expandedId, onToggleExpand, onClearFilters }
                                 </li>
                               ))}
                             </ul>
-                            <h3 className={`${detailLabelClasses} mt-5`}>Mastery</h3>
+                            <h3 className={`${detailLabelClasses} mt-5`}>Review progress</h3>
                             <ProgressBar
                               className="mt-2"
-                              value={word.mastery}
-                              label={`Mastery of ${word.term}`}
+                              value={getMasteryPercent(word.schedule)}
+                              label={`Review progress for ${word.term}`}
                               tone={status === 'mastered' ? 'success' : 'primary'}
                               showValue
                             />
                             <p className="mt-2 text-xs font-bold">
-                              {word.dueForReview ? (
-                                <span className="text-amber-ink">Due for review</span>
+                              {word.schedule.state === 'new' ? (
+                                <span className="text-ink-muted">New — not scheduled yet</span>
+                              ) : dueNow ? (
+                                <span className="text-amber-ink">Due now</span>
                               ) : (
-                                <span className="text-ink-muted">Not due for review</span>
+                                <span className="text-ink-muted">
+                                  Next review{' '}
+                                  {word.schedule.dueAt ? formatDateTime(word.schedule.dueAt) : '—'}
+                                </span>
                               )}
+                            </p>
+                            <p className="mt-1 text-xs text-ink-muted">
+                              {cardStateLabel(word.schedule.state)} ·{' '}
+                              {word.schedule.intervalDays === 0
+                                ? 'learning step'
+                                : `interval ${word.schedule.intervalDays}d`}{' '}
+                              · ease {word.schedule.easeFactor.toFixed(2)}
                             </p>
                           </div>
                         </div>

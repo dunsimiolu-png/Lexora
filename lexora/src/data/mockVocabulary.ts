@@ -1,9 +1,9 @@
+import { createReviewSchedule, getCardStatus, getMasteryPercent, isDue } from '../lib/reviewScheduler';
+import type { ReviewSchedule } from '../types/review';
 import type {
   Collection,
-  MasteryStatus,
   PracticeKind,
   PracticeScenario,
-  ReviewRating,
   StudyDay,
   VocabularyStats,
   VocabularyWord,
@@ -17,7 +17,17 @@ import type {
  * arrays (see `getVocabularyStats` / `getStreakDays`) — nothing is hardcoded
  * in components. When Supabase is introduced, these constants are replaced by
  * a data-fetching layer with the same shapes.
+ *
+ * Each word carries a seed `ReviewSchedule` (Phase 6). Due seeds are
+ * relative to page load so the demo always has cards due; persisted data
+ * will carry real timestamps instead.
  */
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const loadTime = Date.now();
+const daysFromLoad = (days: number): string => new Date(loadTime + days * DAY_MS).toISOString();
+const schedule = (overrides: Partial<ReviewSchedule> = {}): ReviewSchedule =>
+  createReviewSchedule(overrides);
 
 export const collections: Collection[] = [
   {
@@ -52,8 +62,16 @@ export const sampleWords: VocabularyWord[] = [
     synonyms: ['discerning', 'perceptive', 'shrewd'],
     collocations: ['perspicacious judgement', 'perspicacious observer'],
     collectionId: 'executive-communication',
-    mastery: 64,
-    dueForReview: true,
+    schedule: schedule({
+      state: 'review',
+      dueAt: daysFromLoad(-1),
+      intervalDays: 6,
+      easeFactor: 2.4,
+      repetitions: 3,
+      lapses: 1,
+      lastReviewedAt: daysFromLoad(-7),
+      reviewCount: 4,
+    }),
     addedAt: '2026-12-14',
   },
   {
@@ -71,8 +89,16 @@ export const sampleWords: VocabularyWord[] = [
       note: 'Vague suggests a careless lack of clarity; equivocal implies calculated ambiguity.',
     },
     collectionId: 'policy-diplomacy',
-    mastery: 78,
-    dueForReview: true,
+    schedule: schedule({
+      state: 'review',
+      dueAt: daysFromLoad(-0.1),
+      intervalDays: 12,
+      easeFactor: 2.45,
+      repetitions: 4,
+      lapses: 0,
+      lastReviewedAt: daysFromLoad(-12),
+      reviewCount: 4,
+    }),
     addedAt: '2026-12-13',
   },
   {
@@ -86,8 +112,16 @@ export const sampleWords: VocabularyWord[] = [
     synonyms: ['apparently', 'purportedly', 'professedly'],
     collocations: ['ostensibly neutral', 'ostensibly independent'],
     collectionId: 'academic-synthesis',
-    mastery: 92,
-    dueForReview: false,
+    schedule: schedule({
+      state: 'review',
+      dueAt: daysFromLoad(30),
+      intervalDays: 90,
+      easeFactor: 2.6,
+      repetitions: 8,
+      lapses: 0,
+      lastReviewedAt: daysFromLoad(-60),
+      reviewCount: 8,
+    }),
     addedAt: '2026-12-13',
   },
   {
@@ -101,8 +135,16 @@ export const sampleWords: VocabularyWord[] = [
     synonyms: ['harmonise', 'resolve', 'square'],
     collocations: ['reconcile differences', 'reconcile the evidence'],
     collectionId: 'policy-diplomacy',
-    mastery: 88,
-    dueForReview: false,
+    schedule: schedule({
+      state: 'review',
+      dueAt: daysFromLoad(12),
+      intervalDays: 45,
+      easeFactor: 2.55,
+      repetitions: 6,
+      lapses: 0,
+      lastReviewedAt: daysFromLoad(-33),
+      reviewCount: 6,
+    }),
     addedAt: '2026-12-12',
   },
   {
@@ -115,8 +157,7 @@ export const sampleWords: VocabularyWord[] = [
     synonyms: ['terse', 'concise', 'curt'],
     collocations: ['laconic style', 'laconic response'],
     collectionId: 'executive-communication',
-    mastery: 0,
-    dueForReview: false,
+    schedule: schedule(),
     addedAt: '2026-12-11',
   },
   {
@@ -129,8 +170,16 @@ export const sampleWords: VocabularyWord[] = [
     synonyms: ['thorough', 'scrupulous', 'painstaking'],
     collocations: ['meticulous planning', 'meticulous attention to detail'],
     collectionId: 'academic-synthesis',
-    mastery: 95,
-    dueForReview: false,
+    schedule: schedule({
+      state: 'review',
+      dueAt: daysFromLoad(45),
+      intervalDays: 120,
+      easeFactor: 2.7,
+      repetitions: 10,
+      lapses: 0,
+      lastReviewedAt: daysFromLoad(-75),
+      reviewCount: 10,
+    }),
     addedAt: '2026-12-10',
   },
   {
@@ -147,8 +196,16 @@ export const sampleWords: VocabularyWord[] = [
       note: 'Practical can mean handy or useful; pragmatic stresses sensible judgement in a real situation.',
     },
     collectionId: 'executive-communication',
-    mastery: 84,
-    dueForReview: false,
+    schedule: schedule({
+      state: 'review',
+      dueAt: daysFromLoad(20),
+      intervalDays: 60,
+      easeFactor: 2.5,
+      repetitions: 7,
+      lapses: 0,
+      lastReviewedAt: daysFromLoad(-40),
+      reviewCount: 7,
+    }),
     addedAt: '2026-12-09',
   },
   {
@@ -161,8 +218,16 @@ export const sampleWords: VocabularyWord[] = [
     synonyms: ['unwavering', 'steadfast', 'determined'],
     collocations: ['resolute stance', 'resolute defence'],
     collectionId: 'policy-diplomacy',
-    mastery: 72,
-    dueForReview: false,
+    schedule: schedule({
+      state: 'review',
+      dueAt: daysFromLoad(3),
+      intervalDays: 9,
+      easeFactor: 2.4,
+      repetitions: 3,
+      lapses: 0,
+      lastReviewedAt: daysFromLoad(-6),
+      reviewCount: 3,
+    }),
     addedAt: '2026-12-08',
   },
   {
@@ -175,8 +240,16 @@ export const sampleWords: VocabularyWord[] = [
     synonyms: ['articulate', 'fluent', 'expressive'],
     collocations: ['eloquent speaker', 'eloquent defence'],
     collectionId: 'executive-communication',
-    mastery: 90,
-    dueForReview: false,
+    schedule: schedule({
+      state: 'review',
+      dueAt: daysFromLoad(25),
+      intervalDays: 75,
+      easeFactor: 2.6,
+      repetitions: 8,
+      lapses: 0,
+      lastReviewedAt: daysFromLoad(-50),
+      reviewCount: 8,
+    }),
     addedAt: '2026-12-06',
   },
   {
@@ -189,8 +262,16 @@ export const sampleWords: VocabularyWord[] = [
     synonyms: ['champion', 'endorse', 'recommend'],
     collocations: ['advocate reform', 'advocate for change'],
     collectionId: 'policy-diplomacy',
-    mastery: 58,
-    dueForReview: true,
+    schedule: schedule({
+      state: 'review',
+      dueAt: daysFromLoad(-3),
+      intervalDays: 3,
+      easeFactor: 2.3,
+      repetitions: 2,
+      lapses: 0,
+      lastReviewedAt: daysFromLoad(-6),
+      reviewCount: 2,
+    }),
     addedAt: '2026-12-05',
   },
   {
@@ -204,8 +285,16 @@ export const sampleWords: VocabularyWord[] = [
     synonyms: ['uncertain', 'conflicted', 'undecided'],
     collocations: ['ambivalent attitude', 'remain ambivalent'],
     collectionId: 'policy-diplomacy',
-    mastery: 45,
-    dueForReview: false,
+    schedule: schedule({
+      state: 'review',
+      dueAt: daysFromLoad(1),
+      intervalDays: 2,
+      easeFactor: 2.35,
+      repetitions: 1,
+      lapses: 0,
+      lastReviewedAt: daysFromLoad(-1),
+      reviewCount: 1,
+    }),
     addedAt: '2026-12-04',
   },
   {
@@ -214,12 +303,21 @@ export const sampleWords: VocabularyWord[] = [
     phonetic: '/kəˈrɒb.ə.reɪt/',
     partOfSpeech: 'verb',
     definition: 'To confirm or support a statement with additional evidence.',
-    exampleSentence: "New satellite data corroborate the witnesses' account of the flood.",
+    exampleSentence:
+      "New satellite data corroborate the witnesses' account of the flood.",
     synonyms: ['confirm', 'substantiate', 'back up'],
     collocations: ['corroborate evidence', 'corroborate findings'],
     collectionId: 'academic-synthesis',
-    mastery: 86,
-    dueForReview: false,
+    schedule: schedule({
+      state: 'review',
+      dueAt: daysFromLoad(15),
+      intervalDays: 50,
+      easeFactor: 2.55,
+      repetitions: 6,
+      lapses: 0,
+      lastReviewedAt: daysFromLoad(-35),
+      reviewCount: 6,
+    }),
     addedAt: '2026-12-03',
   },
   {
@@ -232,8 +330,16 @@ export const sampleWords: VocabularyWord[] = [
     synonyms: ['differ', 'depart', 'separate'],
     collocations: ['views diverge', 'diverge from the norm'],
     collectionId: 'academic-synthesis',
-    mastery: 67,
-    dueForReview: true,
+    schedule: schedule({
+      state: 'review',
+      dueAt: daysFromLoad(-0.5),
+      intervalDays: 7,
+      easeFactor: 2.5,
+      repetitions: 3,
+      lapses: 0,
+      lastReviewedAt: daysFromLoad(-7),
+      reviewCount: 3,
+    }),
     addedAt: '2026-12-02',
   },
   {
@@ -246,8 +352,7 @@ export const sampleWords: VocabularyWord[] = [
     synonyms: ['subtlety', 'shade', 'distinction'],
     collocations: ['subtle nuance', 'appreciate the nuance'],
     collectionId: 'academic-synthesis',
-    mastery: 0,
-    dueForReview: false,
+    schedule: schedule(),
     addedAt: '2026-12-01',
   },
   {
@@ -260,8 +365,16 @@ export const sampleWords: VocabularyWord[] = [
     synonyms: ['maintain', 'support', 'uphold'],
     collocations: ['sustain growth', 'sustain momentum'],
     collectionId: 'executive-communication',
-    mastery: 71,
-    dueForReview: false,
+    schedule: schedule({
+      state: 'review',
+      dueAt: daysFromLoad(5),
+      intervalDays: 9,
+      easeFactor: 2.45,
+      repetitions: 3,
+      lapses: 0,
+      lastReviewedAt: daysFromLoad(-4),
+      reviewCount: 3,
+    }),
     addedAt: '2026-11-30',
   },
   {
@@ -274,8 +387,7 @@ export const sampleWords: VocabularyWord[] = [
     synonyms: ['provisional', 'hesitant', 'exploratory'],
     collocations: ['tentative agreement', 'tentative steps'],
     collectionId: 'executive-communication',
-    mastery: 0,
-    dueForReview: false,
+    schedule: schedule(),
     addedAt: '2026-11-29',
   },
 ];
@@ -328,34 +440,6 @@ export const weeklyActivity: StudyDay[] = [
   { day: 'Sun', minutes: 22, completed: true },
 ];
 
-/** Mastery thresholds: 0 = new, 1–79 = learning, 80+ = mastered. */
-export function getMasteryStatus(word: VocabularyWord): MasteryStatus {
-  if (word.mastery >= 80) return 'mastered';
-  if (word.mastery > 0) return 'learning';
-  return 'new';
-}
-
-/** Mastery change per self-rating in a review session (Phase 5). */
-export const reviewRatingDeltas: Record<ReviewRating, number> = {
-  again: -15,
-  good: 10,
-  easy: 20,
-};
-
-/**
- * Apply a review self-rating to a word (pure — returns a new object).
- * Mastery is clamped to 0–100; reaching the mastered threshold (80+)
- * clears the due flag, while "again" always leaves the word due.
- */
-export function applyReviewRating(word: VocabularyWord, rating: ReviewRating): VocabularyWord {
-  const mastery = Math.min(100, Math.max(0, word.mastery + reviewRatingDeltas[rating]));
-  return {
-    ...word,
-    mastery,
-    dueForReview: mastery >= 80 ? false : word.dueForReview,
-  };
-}
-
 export function getCollectionById(id: string): Collection | undefined {
   return collections.find((collection) => collection.id === id);
 }
@@ -368,22 +452,26 @@ export function getFeaturedWord(words: VocabularyWord[]): VocabularyWord {
   return word;
 }
 
-/** Derive every headline count from the word list — never hardcode them. */
-export function getVocabularyStats(words: VocabularyWord[]): VocabularyStats {
+/**
+ * Derive every headline count from the word list + injected `now` —
+ * never hardcode them. Due = scheduled time reached (state != new);
+ * session = due + new cards a review session would contain.
+ */
+export function getVocabularyStats(words: VocabularyWord[], now: Date): VocabularyStats {
   let newCount = 0;
   let learningCount = 0;
   let masteredCount = 0;
   let dueCount = 0;
-  let masteryTotal = 0;
+  let estimateTotal = 0;
 
   for (const word of words) {
-    const status = getMasteryStatus(word);
+    const status = getCardStatus(word.schedule);
     if (status === 'new') newCount += 1;
     else if (status === 'learning') learningCount += 1;
     else masteredCount += 1;
 
-    if (word.dueForReview) dueCount += 1;
-    masteryTotal += word.mastery;
+    if (isDue(word.schedule, now)) dueCount += 1;
+    estimateTotal += getMasteryPercent(word.schedule);
   }
 
   return {
@@ -393,7 +481,8 @@ export function getVocabularyStats(words: VocabularyWord[]): VocabularyStats {
     masteredCount,
     dueCount,
     masteredRate: words.length === 0 ? 0 : masteredCount / words.length,
-    averageMastery: words.length === 0 ? 0 : Math.round(masteryTotal / words.length),
+    averageMastery: words.length === 0 ? 0 : Math.round(estimateTotal / words.length),
+    sessionCount: dueCount + newCount,
   };
 }
 
