@@ -11,6 +11,9 @@
  *  disagree with its mastery percentage. */
 export type MasteryStatus = 'new' | 'learning' | 'mastered';
 
+/** Self-rating given to a word during a review session (Phase 5). */
+export type ReviewRating = 'again' | 'good' | 'easy';
+
 export type PartOfSpeech =
   | 'noun'
   | 'verb'

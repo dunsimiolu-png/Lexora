@@ -9,9 +9,16 @@ import {
 } from 'lucide-react';
 import type { VocabularyStats } from '../../types/vocabulary';
 
-/** Pages reachable from the sidebar. Dashboard/My Vocabulary are built in
- *  later phases; the rest render a Coming Soon placeholder (Phase 1). */
-export type PageKey = 'dashboard' | 'vocabulary' | 'collections' | 'practice' | 'progress';
+/** Pages reachable from the sidebar, plus the full-screen review session
+ *  (Phase 5), which has no nav item — it is entered from the Dashboard.
+ *  Collections/Practice/Progress still render Coming Soon placeholders. */
+export type PageKey =
+  | 'dashboard'
+  | 'vocabulary'
+  | 'collections'
+  | 'practice'
+  | 'progress'
+  | 'review';
 
 interface NavItem {
   key: PageKey;

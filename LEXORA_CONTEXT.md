@@ -366,6 +366,30 @@ permission-guarded during Phases 1–2, so they remain as a cleanup task.
   Verified with `git status` / `git check-ignore`.
 - Build ✅ (CSS 29.32 kB · JS 269.69 kB), ESLint ✅ 0 warnings.
 
+### Phase 5 — Review flow ✅
+
+- **State lifted:** `App` now owns `words` via `useState(sampleWords)`;
+  stats/featured word are derived from state each render. Ratings update
+  mastery live across Dashboard/Vocabulary. Still nothing persists across
+  reload (sample-data caveat, stated in the UI completion screen).
+- `ReviewPage` (`src/pages/ReviewPage.tsx`): entered from Dashboard
+  “Begin Review (n)” (no longer a Soon button; disabled plainly at 0 due).
+  Queue = due words snapshotted on mount (`useState` initializer of ids),
+  so clearing a due flag mid-session never disturbs order. Card flow:
+  term/phonetic/POS + pronunciation → “Reveal meaning” → definition +
+  highlighted example + mastery bar → self-rate **Again −15 / Good +10 /
+  Easy +20** (`reviewRatingDeltas` + pure `applyReviewRating` in
+  `mockVocabulary.ts`; clamp 0–100; reaching 80+ clears `dueForReview`).
+- `ReviewRating` type added to `types/vocabulary.ts`; `PageKey` gained
+  `'review'` (no sidebar item; `badgeFor` default covers it).
+  `getFeaturedWord(words)` now takes the word list.
+- Completion screen: per-rating counts, before→after mastery per word,
+  “Back to Dashboard”. Exit keeps ratings already applied.
+- Build ✅ (CSS 30.54 kB · JS 277.61 kB), ESLint ✅. Browser: user drove
+  the running preview into the review session (Word 1 of 4,
+  “perspicacious”, Reveal shown) — entry flow human-verified; automated
+  clicks remain tooling-blocked.
+
 ---
 
 ## 7. Important technical decisions and conventions
@@ -459,6 +483,7 @@ All commands run from `lexora/`:
 | Phase 2 | ✅ Pass — CSS 24.78 kB, JS 254.91 kB | ✅ Pass, 0 warnings |
 | Phase 3 | ✅ Pass — CSS 29.26 kB, JS 269.65 kB | ✅ Pass, 0 warnings |
 | Phase 4 | ✅ Pass — CSS 29.32 kB, JS 269.69 kB | ✅ Pass, 0 warnings |
+| Phase 5 | ✅ Pass — CSS 30.54 kB, JS 277.61 kB | ✅ Pass, 0 warnings |
 
 Phase 2 was additionally smoke-tested in a real browser (dev server on
 `localhost:5173`): correct title, zero console errors, all derived figures
@@ -490,10 +515,10 @@ tooling (see §6 Phase 4).
    `.gitignore` anchors `/package.json` + `/package-lock.json`);
    physically removing it remains a **separate pending task**; the app must
    not be moved there.
-5. **Git initialised in Phase 4** at the outer root `Lexora/` (branch
-   `main`, nothing committed yet). Next: your go-ahead for a first commit,
-   then optionally a GitHub remote. Root `.gitignore` created; the existing
-   `lexora/.gitignore` kept.
+5. **Git done:** initialised at the outer root `Lexora/` in Phase 4;
+   root `.gitignore` created (incl. `.env*` + `!.env.example`) and the
+   existing `lexora/.gitignore` kept. First commit `702e24b` created and
+   pushed to `origin/main` (`github.com/dunsimiolu-png/Lexora`).
 6. ~~Arbitrary-value colours `#7A5200` / `#D98E00`~~ ✅ Done in Phase 4 —
    now `--color-amber-ink` / `--color-flame` tokens; zero arbitrary hex
    colours remain in `src/`.
@@ -501,13 +526,14 @@ tooling (see §6 Phase 4).
 **Unfinished features (all disabled or placeholder — none are broken, none
 pretend to work)**
 
-- Save Word, Begin Review, scenario “Start”, Add Word, Import Words.
+- Save Word, scenario “Start”, Add Word, Import Words. (Begin Review is
+  real since Phase 5.)
 - Collections / Practice Centre / Learning Progress pages (Coming Soon).
 - Vocabulary workspace scope limits (by design): one word expanded at a
   time, 8 words per page, search covers term/definition/phonetic only,
   one collection per word, no editing/deleting.
-- Any persistence: all state is in-memory sample data; a reload resets
-  nothing because nothing is mutated yet.
+- Any persistence: all state is in-memory sample data. Review ratings
+  mutate mastery for the visit only; a reload resets everything.
 - Pronunciation depends on `speechSynthesis`; where unsupported the button
   renders disabled with an explanatory tooltip. Audio quality varies by OS.
 
@@ -525,12 +551,14 @@ Phases 0–2 are done. The remaining approved sequence:
   real pagination, disabled “Soon” Add/Import actions.
 - **Phase 4 — Polish & cleanup** ✅ (§12): tokenised colours, new favicon,
   small a11y fixes, Git initialised at the outer root, and the orphaned
-  template files deleted on approval (§10 items 1–2). Still pending your
-  go-ahead: the first commit/GitHub remote. In-browser visual check of
-  My Vocabulary also still needs a manual click-through (preview tooling
-  limits, §6).
+  template files deleted on approval (§10 items 1–2). First commit
+  (`702e24b`) and push to GitHub `origin/main` completed. In-browser visual
+  check of My Vocabulary still needs a manual click-through (preview
+  tooling limits, §6) — or spot-check during Phase 5.
+- **Phase 5 — Review flow** ✅ (§6): session over due words with
+  self-ratings updating mastery live; word state lifted into `App`.
 - **Later (product vision, designs not yet approved):** word detail page,
-  review flow behind “Begin Review”, Add Word flow, Practice Centre
+  Add Word flow, Practice Centre
   exercises (fill-in-blank, sentence-building, scenario quizzes), real
   Collections management, Learning Progress analytics, sentence-writing
   with feedback, Supabase auth + database replacing `mockVocabulary.ts`,
@@ -538,7 +566,7 @@ Phases 0–2 are done. The remaining approved sequence:
 
 ---
 
-## 12. Phase 4 complete (incl. approved deletions); next: first commit & manual browser check
+## 12. Phase 5 complete; next: Phase 6 (to be approved)
 
 **Implemented:** `VocabularyPage` is now the real Phase-3 workspace
 (summary strip + toolbar + table + pagination) reusing the Phase-1/2
@@ -583,10 +611,21 @@ items 1–2 (`src/App.css`, `src/assets/hero.png`, `react.svg`, `vite.svg`,
 `public/icons.svg`, `vite-dev.log`, emptied `src/assets/`) was deleted and
 verified gone with a clean rebuild (CSS 28.85 kB · JS 269.69 kB) and lint.
 
-**Next (needs your explicit go-ahead):** (1) approve a first Git commit
-(and a GitHub remote if wanted) — still intentionally uncommitted;
-(2) manually click through My Vocabulary in the browser — preview
-screenshots/clicks were permission-/tooling-blocked this session. Add/Import flows, a separate
+**Git done:** root `.gitignore` gained `.env*` + `!.env.example`; first
+commit `702e24b` (“Initial commit: Lexora vocabulary app (Dashboard +
+My Vocabulary)”, 36 files) created on `main` and pushed to
+`origin/main` at `github.com/dunsimiolu-png/Lexora`.
+
+**Phase 5 implemented:** the review flow (see §6 “Phase 5”) — due-word
+session with Again/Good/Easy self-ratings updating mastery live in App
+state; Dashboard “Begin Review” is real. Build ✅ CSS 30.54 kB ·
+JS 277.61 kB; ESLint ✅.
+
+**Next:** Phase 6 scope to be approved (see §11 “Later” list — designs not
+yet approved for any of it; candidates: word detail page, Add Word flow,
+Practice Centre exercises, Collections management). Outstanding manual
+check: click through My Vocabulary in a real browser (preview
+screenshots/clicks were permission-/tooling-blocked). Add/Import flows, a separate
 word-detail page, editing/deleting, persistence, router and Supabase remain
 out of scope until their own later phases (§11). Do not start Phase 5 or any
 backend work without approval.

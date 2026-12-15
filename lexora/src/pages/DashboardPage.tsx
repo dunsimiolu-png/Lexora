@@ -19,13 +19,15 @@ export interface DashboardPageProps {
   streakDays: number;
   completedDaysThisWeek: number;
   daysThisWeek: number;
+  /** Opens the review session over the currently due words (Phase 5). */
+  onBeginReview: () => void;
 }
 
 /**
  * Dashboard: greeting with the next action, today's featured word, a slim
  * progress strip, and a clearly labelled preview of upcoming practice.
- * Review/save flows are not built yet, so their buttons are disabled
- * "Soon" placeholders (see Button's `soon` prop).
+ * Begin Review opens the Phase 5 review session; Save Word is not built
+ * yet and stays a disabled "Soon" placeholder (see Button's `soon` prop).
  */
 export function DashboardPage({
   stats,
@@ -35,6 +37,7 @@ export function DashboardPage({
   streakDays,
   completedDaysThisWeek,
   daysThisWeek,
+  onBeginReview,
 }: DashboardPageProps) {
   const dueLabel = stats.dueCount === 1 ? 'word' : 'words';
   const subtitle =
@@ -52,9 +55,20 @@ export function DashboardPage({
             <Button variant="secondary" icon={Bookmark} soon>
               Save Word
             </Button>
-            <Button variant="primary" icon={Play} soon>
-              Begin Review ({stats.dueCount})
-            </Button>
+            {stats.dueCount > 0 ? (
+              <Button variant="primary" icon={Play} onClick={onBeginReview}>
+                Begin Review ({stats.dueCount})
+              </Button>
+            ) : (
+              <Button
+                variant="primary"
+                icon={Play}
+                disabled
+                title="No words are due for review right now"
+              >
+                Begin Review (0)
+              </Button>
+            )}
           </>
         }
       />

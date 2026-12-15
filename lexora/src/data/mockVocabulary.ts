@@ -3,6 +3,7 @@ import type {
   MasteryStatus,
   PracticeKind,
   PracticeScenario,
+  ReviewRating,
   StudyDay,
   VocabularyStats,
   VocabularyWord,
@@ -334,12 +335,33 @@ export function getMasteryStatus(word: VocabularyWord): MasteryStatus {
   return 'new';
 }
 
+/** Mastery change per self-rating in a review session (Phase 5). */
+export const reviewRatingDeltas: Record<ReviewRating, number> = {
+  again: -15,
+  good: 10,
+  easy: 20,
+};
+
+/**
+ * Apply a review self-rating to a word (pure — returns a new object).
+ * Mastery is clamped to 0–100; reaching the mastered threshold (80+)
+ * clears the due flag, while "again" always leaves the word due.
+ */
+export function applyReviewRating(word: VocabularyWord, rating: ReviewRating): VocabularyWord {
+  const mastery = Math.min(100, Math.max(0, word.mastery + reviewRatingDeltas[rating]));
+  return {
+    ...word,
+    mastery,
+    dueForReview: mastery >= 80 ? false : word.dueForReview,
+  };
+}
+
 export function getCollectionById(id: string): Collection | undefined {
   return collections.find((collection) => collection.id === id);
 }
 
-export function getFeaturedWord(): VocabularyWord {
-  const word = sampleWords.find((candidate) => candidate.id === featuredWordId);
+export function getFeaturedWord(words: VocabularyWord[]): VocabularyWord {
+  const word = words.find((candidate) => candidate.id === featuredWordId);
   // `featuredWordId` refers to an entry in this same file, so this cannot
   // be undefined unless the sample data is edited inconsistently.
   if (!word) throw new Error(`Featured word "${featuredWordId}" not found in sample data`);

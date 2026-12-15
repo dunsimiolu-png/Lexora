@@ -3,6 +3,7 @@ import { ChartColumn, FolderOpen, GraduationCap } from 'lucide-react';
 import { AppShell } from './components/layout/AppShell';
 import type { PageKey } from './components/layout/Sidebar';
 import {
+  applyReviewRating,
   collections,
   getCollectionById,
   getFeaturedWord,
@@ -12,26 +13,38 @@ import {
   sampleWords,
   weeklyActivity,
 } from './data/mockVocabulary';
+import type { ReviewRating } from './types/vocabulary';
 import { DashboardPage } from './pages/DashboardPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
+import { ReviewPage } from './pages/ReviewPage';
 import { VocabularyPage } from './pages/VocabularyPage';
 
-// Derived once from the sample dataset — components never hardcode counts.
-const stats = getVocabularyStats(sampleWords);
 const streakDays = getStreakDays(weeklyActivity);
-const featuredWord = getFeaturedWord();
-const featuredCollectionName = getCollectionById(featuredWord.collectionId)?.name ?? '';
 const completedDaysThisWeek = weeklyActivity.filter((day) => day.completed).length;
 
 /**
- * Root component: owns which page is showing and passes derived sample-data
- * stats down to the shell. No router yet — deep-linkable pages arrive with
- * authentication in a later phase.
+ * Root component: owns which page is showing and the word list (Phase 5
+ * lifted it into state so review ratings can update mastery live; every
+ * count is still derived from the same shapes). No router yet —
+ * deep-linkable pages arrive with authentication in a later phase.
+ * Nothing persists across reloads until the backend phase.
  */
 export default function App() {
   const [activePage, setActivePage] = useState<PageKey>('dashboard');
+  const [words, setWords] = useState(sampleWords);
+
+  const stats = getVocabularyStats(words);
+  const featuredWord = getFeaturedWord(words);
+  const featuredCollectionName = getCollectionById(featuredWord.collectionId)?.name ?? '';
 
   const goToDashboard = () => setActivePage('dashboard');
+
+  /** Apply one review self-rating to a word (see applyReviewRating). */
+  function handleRateWord(wordId: string, rating: ReviewRating) {
+    setWords((previous) =>
+      previous.map((word) => (word.id === wordId ? applyReviewRating(word, rating) : word)),
+    );
+  }
 
   function renderPage() {
     switch (activePage) {
@@ -45,10 +58,13 @@ export default function App() {
             streakDays={streakDays}
             completedDaysThisWeek={completedDaysThisWeek}
             daysThisWeek={weeklyActivity.length}
+            onBeginReview={() => setActivePage('review')}
           />
         );
       case 'vocabulary':
-        return <VocabularyPage words={sampleWords} collections={collections} stats={stats} />;
+        return <VocabularyPage words={words} collections={collections} stats={stats} />;
+      case 'review':
+        return <ReviewPage words={words} onRate={handleRateWord} onExit={goToDashboard} />;
       case 'collections':
         return (
           <PlaceholderPage
