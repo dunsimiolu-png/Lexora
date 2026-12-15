@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Eye, Plus, RotateCcw, Target, X } from 'lucide-react';
+import { Check, Eye, Plus, RotateCcw, Target, Volume2, X } from 'lucide-react';
 import { PageHeader } from '../components/layout/PageHeader';
 import { Button } from '../components/ui/Button';
 import { ProgressBar } from '../components/ui/ProgressBar';
@@ -13,6 +13,7 @@ import {
   type MultipleChoice,
   type SentenceBuild,
 } from '../lib/practice';
+import { isSpeechSynthesisSupported, speakText } from '../utils/pronounce';
 import type { VocabularyWord } from '../types/vocabulary';
 
 /**
@@ -550,6 +551,17 @@ export function PracticePage({
                   <span>
                     {question.word.definition} “{question.word.exampleSentence}”
                   </span>
+                  {isSpeechSynthesisSupported() && question.word.exampleSentence ? (
+                    <button
+                      type="button"
+                      onClick={() => speakText(question.word.exampleSentence)}
+                      aria-label={`Listen to the example sentence for ${question.word.term}`}
+                      className="inline-flex shrink-0 items-center gap-1 text-[11px] font-extrabold tracking-wider text-lexora uppercase transition-colors hover:text-lexora-dark focus-visible:ring-2 focus-visible:ring-lexora focus-visible:outline-none"
+                    >
+                      <Volume2 size={12} strokeWidth={2.5} aria-hidden="true" />
+                      Listen
+                    </button>
+                  ) : null}
                 </p>
                 <div className="mt-4">
                   <Button variant="primary" onClick={next}>

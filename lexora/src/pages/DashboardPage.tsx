@@ -30,6 +30,12 @@ export interface DashboardPageProps {
   onOpenPractice: () => void;
   /** Starts the exercise a practice scenario describes. */
   onStartScenario: (scenario: PracticeScenario) => void;
+  /** Generate (or regenerate) scenarios from the user's words via AI. */
+  onGenerateScenarios: () => void;
+  scenariosGenerating: boolean;
+  scenariosError: string | null;
+  /** Cached scenarios no longer match the current word library. */
+  scenariosStale: boolean;
 }
 
 /**
@@ -52,6 +58,10 @@ export function DashboardPage({
   onOpenWord,
   onOpenPractice,
   onStartScenario,
+  onGenerateScenarios,
+  scenariosGenerating,
+  scenariosError,
+  scenariosStale,
 }: DashboardPageProps) {
   const dueLabel = stats.dueCount === 1 ? 'word' : 'words';
   const newLabel = stats.newCount === 1 ? 'word' : 'words';
@@ -116,7 +126,18 @@ export function DashboardPage({
         daysThisWeek={daysThisWeek}
       />
 
-      <PracticePreview scenarios={scenarios} onStart={onStartScenario} onOpenPractice={onOpenPractice} />
+      <PracticePreview
+        scenarios={scenarios}
+        onStart={onStartScenario}
+        onOpenPractice={onOpenPractice}
+        hasWords={stats.totalWords > 0}
+        wordCount={stats.totalWords}
+        generating={scenariosGenerating}
+        error={scenariosError}
+        stale={scenariosStale}
+        onGenerate={onGenerateScenarios}
+        onAddWord={onAddWord}
+      />
     </div>
   );
 }

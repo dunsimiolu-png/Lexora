@@ -78,7 +78,18 @@ export function WordInFocus({ word, collectionName, onOpenWord }: WordInFocusPro
           </div>
 
           <p className="mt-4 max-w-prose text-base leading-relaxed text-ink-secondary">
-            {word.definition}
+            {word.definition}{' '}
+            {speechSupported && word.definition ? (
+              <button
+                type="button"
+                onClick={() => speakText(word.definition)}
+                aria-label="Listen to the definition"
+                className="inline-flex items-center gap-1 align-middle text-[11px] font-extrabold tracking-wider text-lexora uppercase transition-colors hover:text-lexora-dark focus-visible:ring-2 focus-visible:ring-lexora focus-visible:outline-none"
+              >
+                <Volume2 size={12} strokeWidth={2.5} aria-hidden="true" />
+                Listen
+              </button>
+            ) : null}
           </p>
 
           <blockquote className="mt-6 rounded-r-2xl border-l-4 border-lexora bg-lexora-bg px-5 py-4">

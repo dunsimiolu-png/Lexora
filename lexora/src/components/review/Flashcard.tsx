@@ -4,6 +4,7 @@ import { isDue, getCardStatus } from '../../lib/reviewScheduler';
 import { isSpeechSynthesisSupported, speakTerm, speakText } from '../../utils/pronounce';
 import { formatDateTime } from '../../utils/formatDateTime';
 import { StatusPill } from '../ui/StatusPill';
+import { PronounceCheckButton } from '../ui/PronounceCheckButton';
 import type { VocabularyWord } from '../../types/vocabulary';
 
 /**
@@ -86,6 +87,9 @@ export function Flashcard({ word, collectionName, revealed, onShowAnswer }: Flas
             {[word.phonetic, word.partOfSpeech].filter(Boolean).join(' · ')}
           </p>
         )}
+        <div className="mt-3 flex justify-center">
+          <PronounceCheckButton term={word.term} />
+        </div>
       </div>
 
       {/* Teach first: a brand-new card shows its meaning before the
@@ -111,8 +115,19 @@ export function Flashcard({ word, collectionName, revealed, onShowAnswer }: Flas
         <div className="animate-card-in mt-8 border-t border-border-subtle pt-6 motion-reduce:animate-none">
           <dl className="space-y-5">
             <div>
-              <dt className="text-xs font-semibold tracking-wide text-ink-secondary uppercase">
+              <dt className="flex items-center gap-2 text-xs font-semibold tracking-wide text-ink-secondary uppercase">
                 Definition
+                {speechSupported && word.definition && (
+                  <button
+                    type="button"
+                    onClick={() => speakText(word.definition)}
+                    aria-label={`Listen to the definition of ${word.term}`}
+                    className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-lexora normal-case transition hover:bg-lexora-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lexora"
+                  >
+                    <Volume2 aria-hidden="true" className="h-3.5 w-3.5" />
+                    Listen
+                  </button>
+                )}
               </dt>
               <dd className="mt-1.5 text-base leading-relaxed text-ink-primary">{word.definition}</dd>
             </div>

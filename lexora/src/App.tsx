@@ -1,18 +1,19 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, Info, RefreshCw, X } from 'lucide-react';
+import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { AppShell } from './components/layout/AppShell';
 import { ErrorBoundary } from './components/layout/ErrorBoundary';
 import { AddWordModal, type NewWordDraft } from './components/vocabulary/AddWordModal';
 import { ImportWordsModal } from './components/vocabulary/ImportWordsModal';
 import type { ImportRow } from './lib/importWords';
 import type { PageKey } from './components/layout/Sidebar';
+import { defaultCollection, getFeaturedWord, getVocabularyStats } from './data/mockVocabulary';
+import { AiError, fetchScenarios } from './lib/ai';
 import {
-  collections as seedCollections,
-  getFeaturedWord,
-  getVocabularyStats,
-  practiceScenarios,
-  sampleWords,
-} from './data/mockVocabulary';
+  clearScenarioCache,
+  loadScenarioCache,
+  saveScenarioCache,
+  scenariosFingerprint as computeScenariosFingerprint,
+} from './lib/scenarios';
 import {
   activeDayCount,
   clearState,
@@ -45,14 +46,26 @@ import { WordDetailPage } from './pages/WordDetailPage';
 export default function App() {
   const [activePage, setActivePage] = useState<PageKey>('dashboard');
   const [initialState] = useState(() => loadState());
-  const [words, setWords] = useState(initialState?.words ?? sampleWords);
-  const [collections, setCollections] = useState(initialState?.collections ?? seedCollections);
+  // Fresh start: no sample seeding. A new user begins with an empty
+  // library and the single default collection (persistence v2).
+  const [words, setWords] = useState<VocabularyWord[]>(initialState?.words ?? []);
+  const [collections, setCollections] = useState<Collection[]>(
+    initialState?.collections ?? [defaultCollection],
+  );
   const [reviewLog, setReviewLog] = useState<ReviewLogEntry[]>(initialState?.reviewLog ?? []);
   const [selectedWordId, setSelectedWordId] = useState<string | null>(null);
   const [pageBeforeWord, setPageBeforeWord] = useState<PageKey>('vocabulary');
   const [saveFailed, setSaveFailed] = useState(false);
   const [externalChange, setExternalChange] = useState(false);
-  const [sampleBannerDismissed, setSampleBannerDismissed] = useState(false);
+  const [initialScenarioCache] = useState(() => loadScenarioCache());
+  const [scenarios, setScenarios] = useState<PracticeScenario[]>(
+    initialScenarioCache?.scenarios ?? [],
+  );
+  const [storedScenarioFingerprint, setStoredScenarioFingerprint] = useState<string | null>(
+    initialScenarioCache?.fingerprint ?? null,
+  );
+  const [scenariosGenerating, setScenariosGenerating] = useState(false);
+  const [scenariosError, setScenariosError] = useState<string | null>(null);
   const [vocabPreset, setVocabPreset] = useState<string | null>(null);
   const [wordModal, setWordModal] = useState<
     | { mode: 'create'; defaultCollectionId?: string }
@@ -73,7 +86,7 @@ export default function App() {
   } | null>(null);
 
   useEffect(() => {
-    const saved = saveState({ version: 1, words, collections, reviewLog });
+    const saved = saveState({ version: 2, words, collections, reviewLog });
     // Report the outcome from a callback rather than synchronously in
     // the effect body (react-hooks/set-state-in-effect).
     const frame = requestAnimationFrame(() => setSaveFailed(!saved));
@@ -93,11 +106,30 @@ export default function App() {
     return () => window.removeEventListener('storage', onStorage);
   }, []);
 
-  /** True while the library is still exactly the bundled sample set. */
-  const isSampleLibrary =
-    initialState === null &&
-    words.length > 0 &&
-    words.every((word) => sampleWords.some((sample) => sample.id === word.id));
+  const currentScenarioFingerprint = computeScenariosFingerprint(words, collections);
+  const visibleScenarios =
+    storedScenarioFingerprint === currentScenarioFingerprint ? scenarios : [];
+  const scenariosStale =
+    storedScenarioFingerprint !== null && storedScenarioFingerprint !== currentScenarioFingerprint;
+
+  async function handleGenerateScenarios() {
+    if (words.length === 0 || scenariosGenerating) return;
+    setScenariosGenerating(true);
+    setScenariosError(null);
+    try {
+      const generated = await fetchScenarios(words, collections);
+      const fingerprint = computeScenariosFingerprint(words, collections);
+      setScenarios(generated);
+      setStoredScenarioFingerprint(fingerprint);
+      saveScenarioCache({ scenarios: generated, fingerprint });
+    } catch (error) {
+      setScenariosError(
+        error instanceof AiError ? error.message : 'AI generation is unavailable right now.',
+      );
+    } finally {
+      setScenariosGenerating(false);
+    }
+  }
 
   // Sample `now` once per render so every derived figure in this render
   // (due counts, session size, badges) agrees about the same instant.
@@ -202,12 +234,17 @@ export default function App() {
     });
   }
 
-  /** Restore the original seed dataset (clears locally persisted state). */
-  function resetDemoData() {
+  /** Delete everything on this device and start afresh (empty library). */
+  function resetAllData() {
     clearState();
-    setWords(sampleWords);
-    setCollections(seedCollections);
+    clearScenarioCache();
+    setWords([]);
+    setCollections([defaultCollection]);
     setReviewLog([]);
+    setScenarios([]);
+    setStoredScenarioFingerprint(null);
+    setScenariosError(null);
+    setSelectedWordId(null);
   }
 
   function uniqueId(base: string, existing: string[]): string {
@@ -282,7 +319,7 @@ export default function App() {
   }
 
   function handleExportBackup() {
-    const blob = new Blob([serializeState({ version: 1, words, collections, reviewLog })], {
+    const blob = new Blob([serializeState({ version: 2, words, collections, reviewLog })], {
       type: 'application/json',
     });
     const url = URL.createObjectURL(blob);
@@ -380,7 +417,7 @@ export default function App() {
             stats={stats}
             featuredWord={featuredWord}
             featuredCollectionName={featuredCollectionName}
-            scenarios={practiceScenarios}
+            scenarios={visibleScenarios}
             streakDays={streakDays}
             completedDaysThisWeek={completedDaysThisWeek}
             daysThisWeek={7}
@@ -389,6 +426,10 @@ export default function App() {
             onOpenWord={handleOpenWord}
             onOpenPractice={() => startPractice(words, 'choice')}
             onStartScenario={startScenario}
+            onGenerateScenarios={() => void handleGenerateScenarios()}
+            scenariosGenerating={scenariosGenerating}
+            scenariosError={scenariosError}
+            scenariosStale={scenariosStale}
           />
         );
       case 'vocabulary':
@@ -458,7 +499,7 @@ export default function App() {
             stats={stats}
             reviewLog={reviewLog}
             words={words}
-            onResetDemo={resetDemoData}
+            onResetAll={resetAllData}
             onExportBackup={handleExportBackup}
             onBeginReview={() => startReview()}
           />
@@ -498,23 +539,6 @@ export default function App() {
             className="inline-flex items-center gap-1 rounded-lg bg-surface px-2.5 py-1 text-xs font-extrabold text-lexora focus-visible:ring-2 focus-visible:ring-lexora focus-visible:outline-none"
           >
             <RefreshCw aria-hidden="true" className="size-3.5" /> Reload
-          </button>
-        </p>
-      )}
-      {isSampleLibrary && !sampleBannerDismissed && (
-        <p className="mb-6 flex items-start gap-2 rounded-xl border border-border-subtle bg-lexora-yellow-soft px-4 py-3 text-sm text-ink-primary">
-          <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-amber-ink" />
-          <span className="flex-1">
-            You’re exploring with Lexora’s sample words. Everything you add or review is saved
-            on this device; add your own words any time.
-          </span>
-          <button
-            type="button"
-            onClick={() => setSampleBannerDismissed(true)}
-            aria-label="Dismiss sample library notice"
-            className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-secondary transition-colors hover:text-ink-primary focus-visible:ring-2 focus-visible:ring-lexora focus-visible:outline-none"
-          >
-            <X aria-hidden="true" className="size-4" />
           </button>
         </p>
       )}

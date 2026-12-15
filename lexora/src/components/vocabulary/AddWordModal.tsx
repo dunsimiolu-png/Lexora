@@ -1,6 +1,8 @@
 import { useMemo, useRef, useState } from 'react';
+import { Sparkles } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { Dialog } from '../ui/Dialog';
+import { AiError, fetchWordDetails } from '../../lib/ai';
 import type { Collection, PartOfSpeech, VocabularyWord } from '../../types/vocabulary';
 
 /** Fields collected by the word form (id/schedule/addedAt are derived or preserved). */
@@ -75,6 +77,9 @@ export function AddWordModal({
     initialWord?.collectionId ?? defaultCollectionId ?? collections[0]?.id ?? '',
   );
   const [fieldErrors, setFieldErrors] = useState<{ term?: string; definition?: string }>({});
+  const [aiGenerating, setAiGenerating] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [aiFilled, setAiFilled] = useState(false);
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const termRef = useRef<HTMLInputElement>(null);
   const definitionRef = useRef<HTMLTextAreaElement>(null);
@@ -107,6 +112,38 @@ export function AddWordModal({
   const duplicateCollectionName = duplicate
     ? collections.find((collection) => collection.id === duplicate.collectionId)?.name
     : undefined;
+
+  /** Fill definition, IPA, POS, example, synonyms and collocations from AI. */
+  async function handleAiFill() {
+    const wanted = term.trim();
+    if (!wanted) {
+      setFieldErrors((prev) => ({ ...prev, term: 'Type a word first, then generate its details.' }));
+      termRef.current?.focus();
+      return;
+    }
+    setAiGenerating(true);
+    setAiError(null);
+    setAiFilled(false);
+    try {
+      const details = await fetchWordDetails(wanted);
+      setPhonetic(details.phonetic);
+      setPartOfSpeech(details.partOfSpeech);
+      setDefinition(details.definition);
+      setExampleSentence(details.exampleSentence);
+      setSynonyms(details.synonyms.join(', '));
+      setCollocations(details.collocations.join(', '));
+      setFieldErrors((prev) => ({ ...prev, definition: undefined }));
+      setAiFilled(true);
+    } catch (error) {
+      setAiError(
+        error instanceof AiError
+          ? error.message
+          : 'AI generation is unavailable right now. You can fill the form in manually.',
+      );
+    } finally {
+      setAiGenerating(false);
+    }
+  }
 
   function requestClose() {
     if (isDirty) setConfirmingDiscard(true);
@@ -187,6 +224,28 @@ export function AddWordModal({
                 {fieldErrors.term}
               </p>
             ) : null}
+            <div className="mt-2">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                icon={Sparkles}
+                disabled={aiGenerating}
+                onClick={() => void handleAiFill()}
+              >
+                {aiGenerating ? 'Generating…' : 'Generate details with AI'}
+              </Button>
+              {aiFilled && !aiGenerating && (
+                <p role="status" className="mt-1.5 text-sm font-bold text-success-ink">
+                  Filled in — check anything you’d like to tweak, then Save.
+                </p>
+              )}
+              {aiError && !aiGenerating && (
+                <p role="alert" className="mt-1.5 text-sm font-bold text-error-ink">
+                  {aiError}
+                </p>
+              )}
+            </div>
           </div>
           <div>
             <label htmlFor="new-phonetic" className={labelClasses}>

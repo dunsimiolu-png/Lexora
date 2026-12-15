@@ -10,7 +10,7 @@ import {
   isDue,
 } from '../../lib/reviewScheduler';
 import { highlightTerm } from '../../utils/highlightTerm';
-import { isSpeechSynthesisSupported, speakTerm } from '../../utils/pronounce';
+import { isSpeechSynthesisSupported, speakTerm, speakText } from '../../utils/pronounce';
 import { formatDate, formatDateTime } from '../../utils/formatDateTime';
 import type { Collection, PartOfSpeech, VocabularyWord } from '../../types/vocabulary';
 
@@ -346,7 +346,20 @@ export function VocabTable({
                         </p>
                         <div className="grid gap-6 md:grid-cols-3">
                           <div>
-                            <h3 className={detailLabelClasses}>Example in context</h3>
+                            <h3 className={`${detailLabelClasses} flex items-center gap-2`}>
+                              Example in context
+                              {speechSupported && word.exampleSentence ? (
+                                <button
+                                  type="button"
+                                  onClick={() => speakText(word.exampleSentence)}
+                                  aria-label={`Listen to the example sentence for ${word.term}`}
+                                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-extrabold tracking-wider text-lexora normal-case transition-colors hover:bg-lexora-soft focus-visible:ring-2 focus-visible:ring-lexora focus-visible:outline-none"
+                                >
+                                  <Volume2 size={12} strokeWidth={2.5} aria-hidden="true" />
+                                  Listen
+                                </button>
+                              ) : null}
+                            </h3>
                             <p className="mt-2 text-sm leading-relaxed text-ink-primary">
                               {highlightTerm(word.exampleSentence, word.term)}
                             </p>

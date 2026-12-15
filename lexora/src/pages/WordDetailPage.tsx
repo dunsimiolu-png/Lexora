@@ -3,6 +3,7 @@ import { ArrowLeft, Pencil, Play, Star, Trash2, Volume2 } from 'lucide-react';
 import { PageHeader } from '../components/layout/PageHeader';
 import { Button } from '../components/ui/Button';
 import { ProgressBar } from '../components/ui/ProgressBar';
+import { PronounceCheckButton } from '../components/ui/PronounceCheckButton';
 import { StatusPill } from '../components/ui/StatusPill';
 import {
   cardStateLabel,
@@ -81,6 +82,7 @@ export function WordDetailPage({ word, collectionName, onBack, onReview, onEdit,
                 Pronounce
               </Button>
             ) : null}
+            <PronounceCheckButton term={word.term} />
             <Button variant="secondary" icon={Pencil} onClick={onEdit}>
               Edit word
             </Button>
@@ -105,8 +107,19 @@ export function WordDetailPage({ word, collectionName, onBack, onReview, onEdit,
         aria-label="Meaning and usage"
         className="rounded-2xl border border-border-subtle bg-surface p-6 shadow-card"
       >
-        <h2 className="text-xs font-extrabold tracking-wider text-ink-muted uppercase">
+        <h2 className="flex items-center gap-3 text-xs font-extrabold tracking-wider text-ink-muted uppercase">
           Definition
+          {speechSupported && word.definition ? (
+            <button
+              type="button"
+              onClick={() => speakText(word.definition)}
+              aria-label="Listen to the definition"
+              className="inline-flex items-center gap-1 text-[11px] font-extrabold tracking-wider text-lexora normal-case transition-colors hover:text-lexora-dark focus-visible:ring-2 focus-visible:ring-lexora focus-visible:outline-none"
+            >
+              <Volume2 size={12} strokeWidth={2.5} aria-hidden="true" />
+              Listen
+            </button>
+          ) : null}
         </h2>
         <p className="mt-2 text-lg leading-relaxed font-semibold text-ink-primary">
           {word.definition}

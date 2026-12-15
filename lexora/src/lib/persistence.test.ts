@@ -44,7 +44,7 @@ const word: VocabularyWord = {
 };
 
 const state: PersistedState = {
-  version: 1,
+  version: 2,
   words: [word],
   collections: [{ id: 'c1', name: 'C', shortName: 'C', description: '' }],
   reviewLog: [],

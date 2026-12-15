@@ -15,18 +15,23 @@ import type {
 } from '../types/vocabulary';
 
 /**
- * Sample dataset.
+ * Fixture dataset (tests + the default collection).
  *
- * Seeds the app on first run (see lib/persistence). Every count shown in
- * the interface is derived from live state (see `getVocabularyStats` and
- * the review log) — nothing is hardcoded in components. When Supabase is
- * introduced, these constants are replaced by a data-fetching layer with
- * the same shapes.
- *
- * Each word carries a seed `ReviewSchedule` (Phase 6). Due seeds are
- * relative to page load so the demo always has cards due; persisted data
- * will carry real timestamps instead.
+ * The app no longer seeds sample words: every user starts with an empty
+ * library and adds their own words (see App + lib/persistence v2).
+ * `sampleWords`/`collections` below remain as deterministic fixtures for
+ * unit tests. Every count shown in the interface is derived from live
+ * state (see `getVocabularyStats` and the review log) — nothing is
+ * hardcoded in components.
  */
+
+/** The single collection every fresh library starts with. */
+export const defaultCollection: Collection = {
+  id: 'my-words',
+  name: 'My Words',
+  shortName: 'My Words',
+  description: 'Words you add yourself.',
+};
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const loadTime = Date.now();

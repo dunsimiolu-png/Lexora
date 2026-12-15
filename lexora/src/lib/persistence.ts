@@ -16,13 +16,15 @@ import type { Collection, PartOfSpeech, VocabularyWord } from '../types/vocabula
  */
 
 export interface PersistedState {
-  version: 1;
+  version: 2;
   words: VocabularyWord[];
   collections: Collection[];
   reviewLog: ReviewLogEntry[];
 }
 
-export const STORAGE_KEY = 'lexora:v1';
+/** v2: the AI-era fresh start — v1 records (which seeded sample words)
+ *  are intentionally abandoned so every user begins with an empty library. */
+export const STORAGE_KEY = 'lexora:v2';
 
 interface StorageLike {
   getItem(key: string): string | null;
@@ -125,7 +127,7 @@ export function parseState(raw: string | null): PersistedState | null {
     return null;
   }
   if (!isRecord(data)) return null;
-  if (data.version !== 1) return null;
+  if (data.version !== 2) return null;
   if (!Array.isArray(data.words) || !Array.isArray(data.collections)) return null;
   if (!Array.isArray(data.reviewLog)) return null;
   // Field-level validation: malformed entries must never reach render
@@ -145,7 +147,7 @@ export function parseState(raw: string | null): PersistedState | null {
   if (logIds.size !== data.reviewLog.length) return null;
   if (!data.words.every((word) => collectionIds.has(word.collectionId))) return null;
   return {
-    version: 1,
+    version: 2,
     words: data.words,
     collections: data.collections,
     reviewLog: data.reviewLog,

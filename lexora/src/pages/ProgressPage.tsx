@@ -19,7 +19,7 @@ interface ProgressPageProps {
   stats: VocabularyStats;
   reviewLog: ReviewLogEntry[];
   words: VocabularyWord[];
-  onResetDemo: () => void;
+  onResetAll: () => void;
   onExportBackup: () => void;
   onBeginReview: () => void;
 }
@@ -40,7 +40,7 @@ function localDay(now: Date, daysBack: number): Date {
   return date;
 }
 
-export function ProgressPage({ stats, reviewLog, words, onResetDemo, onExportBackup, onBeginReview }: ProgressPageProps) {
+export function ProgressPage({ stats, reviewLog, words, onResetAll, onExportBackup, onBeginReview }: ProgressPageProps) {
   const [confirmingReset, setConfirmingReset] = useState(false);
   const now = new Date();
   const streak = streakFromLog(reviewLog, now);
@@ -243,17 +243,18 @@ export function ProgressPage({ stats, reviewLog, words, onResetDemo, onExportBac
           {confirmingReset ? (
             <>
               <span className="text-sm font-bold text-error-ink" role="alert">
-                Reset everything to the sample data?
+                Delete all your words, collections and reviews on this device? This cannot be
+                undone — export a backup first if you might want it back.
               </span>
               <Button
                 variant="primary"
                 icon={RotateCcw}
                 onClick={() => {
-                  onResetDemo();
+                  onResetAll();
                   setConfirmingReset(false);
                 }}
               >
-                Reset demo data
+                Delete everything
               </Button>
               <Button variant="secondary" onClick={() => setConfirmingReset(false)}>
                 Keep my data
@@ -261,7 +262,7 @@ export function ProgressPage({ stats, reviewLog, words, onResetDemo, onExportBac
             </>
           ) : (
             <Button variant="secondary" icon={RotateCcw} onClick={() => setConfirmingReset(true)}>
-              Reset demo data
+              Delete all data
             </Button>
           )}
         </div>
