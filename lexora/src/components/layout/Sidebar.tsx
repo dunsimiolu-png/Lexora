@@ -76,13 +76,16 @@ export function Sidebar({
           On dark surfaces it sits on a white chip so the navy wordmark
           stays legible without altering the artwork. */}
       <div className="flex items-center gap-3 px-5 pt-5 pb-4 lg:px-6 lg:pt-6">
-        <span className="min-w-0 rounded-lg dark:bg-white dark:px-2.5 dark:py-1.5">
-          <img
-            src="/logo-lockup.png"
-            alt="Lexora — vocabulary learning"
-            className="h-9 w-auto max-w-full"
-          />
-        </span>
+        <img
+          src="/logo-lockup.png"
+          alt="Lexora — vocabulary learning"
+          className="h-9 w-auto max-w-full dark:hidden"
+        />
+        <img
+          src="/logo-lockup-dark.png"
+          alt="Lexora — vocabulary learning"
+          className="hidden h-9 w-auto max-w-full dark:block"
+        />
         <div className="ml-auto lg:hidden">
           <ThemeToggle value={theme} onChange={onThemeChange} />
         </div>

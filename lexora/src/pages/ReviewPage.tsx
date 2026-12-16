@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { Undo2, X } from 'lucide-react';
 import { Flashcard } from '../components/review/Flashcard';
 import { RatingBar } from '../components/review/RatingBar';
@@ -11,6 +11,7 @@ import {
   type ReviewHandler,
   type UndoReviewHandler,
 } from '../hooks/useReviewSession';
+import { playAgain, playComplete, playEasy, playGood } from '../utils/sound';
 import { previewRatings } from '../lib/reviewScheduler';
 import type { Collection, VocabularyWord } from '../types/vocabulary';
 
@@ -35,6 +36,9 @@ interface ReviewPageProps {
  */
 export function ReviewPage({ words, collections, scopeLabel, onReview, onUndoReview, onExit }: ReviewPageProps) {
   const session = useReviewSession(words, onReview, onUndoReview);
+  useEffect(() => {
+    if (session.isComplete) playComplete();
+  }, [session.isComplete]);
   const { currentWord, revealed, stats } = session;
 
   // Previews computed from the same scheduler transition `onReview`
@@ -142,7 +146,15 @@ export function ReviewPage({ words, collections, scopeLabel, onReview, onUndoRev
       />
 
       {revealed && previews ? (
-        <RatingBar previews={previews} onRate={session.rate} />
+        <RatingBar
+          previews={previews}
+          onRate={(rating) => {
+            if (rating === 'again') playAgain();
+            else if (rating === 'easy') playEasy();
+            else playGood();
+            session.rate(rating);
+          }}
+        />
       ) : (
         <p className="text-center text-xs text-ink-secondary">
           Tip: be honest — Again now is worth more than a false Good.

@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { ChevronDown, Eye, Volume2 } from 'lucide-react';
 import { isDue, getCardStatus } from '../../lib/reviewScheduler';
 import { isSpeechSynthesisSupported, speakTerm, speakText } from '../../utils/pronounce';
+import { playReveal } from '../../utils/sound';
 import { formatDateTime } from '../../utils/formatDateTime';
-import { blankTerm } from '../../utils/blankTerm';
 import { StatusPill } from '../ui/StatusPill';
 import { PronounceCheckButton } from '../ui/PronounceCheckButton';
 import type { VocabularyWord } from '../../types/vocabulary';
@@ -45,10 +45,9 @@ interface FlashcardProps {
 
 /**
  * The review flashcard (Phase 6): active recall, Anki-style. Before
- * reveal the target word is never visible — for new and reviewed cards
- * alike the learner sees the definition prompt and a cloze-blanked
- * example, thinks of the word, then reveals the answer face with the
- * full entry. Scheduling numbers stay in collapsed details.
+ * reveal the target word is shown and the meaning is covered — the
+ * learner thinks of the definition, then reveals the answer face with
+ * the full entry. Scheduling numbers stay in collapsed details.
  */
 export function Flashcard({ word, collectionName, revealed, onShowAnswer }: FlashcardProps) {
   const [showDetails, setShowDetails] = useState(false);
@@ -99,28 +98,33 @@ export function Flashcard({ word, collectionName, revealed, onShowAnswer }: Flas
       {revealed ? (
         titleBlock
       ) : (
-        <div className="animate-card-in mt-10 text-center motion-reduce:animate-none">
-          <p className="text-xs font-extrabold tracking-wider text-lexora uppercase">
-            What word means this?
-          </p>
-          {word.definition && (
-            <p className="mx-auto mt-3 max-w-xl text-xl leading-relaxed font-semibold text-ink-primary">
-              {blankTerm(word.definition, word.term)}
-            </p>
-          )}
+        <div className="animate-card-in mt-6 text-center motion-reduce:animate-none">
+          {titleBlock}
           {word.partOfSpeech && (
-            <p className="mt-2 text-sm text-ink-secondary">{word.partOfSpeech}</p>
+            <p className="mt-1 text-sm text-ink-secondary">{word.partOfSpeech}</p>
           )}
           {word.exampleSentence && (
             <div className="mx-auto mt-6 max-w-xl rounded-xl bg-lexora-bg p-4 text-left">
               <p className="text-xs font-extrabold tracking-wider text-lexora uppercase">
                 In context
               </p>
-              <p className="mt-1.5 text-base leading-relaxed text-ink-secondary">
-                {blankTerm(word.exampleSentence, word.term)}
+              <p className="mt-1.5 text-base leading-relaxed text-ink-primary">
+                <HighlightedExample sentence={word.exampleSentence} term={word.term} />
               </p>
             </div>
           )}
+          <div className="mx-auto mt-6 max-w-xl rounded-xl border border-dashed border-border-subtle bg-lexora-bg p-4 text-left">
+            <p className="text-xs font-extrabold tracking-wider text-lexora uppercase">
+              Meaning — covered
+            </p>
+            <p className="mt-1.5 text-base leading-relaxed text-ink-secondary" aria-hidden="true">
+              {'•'.repeat(Math.max(8, Math.min(28, (word.definition || '').length || 12)))}
+            </p>
+            <p className="sr-only">Definition hidden until you reveal the answer.</p>
+          </div>
+          <p className="mt-4 text-sm text-ink-secondary">
+            What does this word mean? Think, then check your answer.
+          </p>
         </div>
       )}
 
@@ -262,7 +266,10 @@ export function Flashcard({ word, collectionName, revealed, onShowAnswer }: Flas
           </p>
           <button
             type="button"
-            onClick={onShowAnswer}
+            onClick={() => {
+              playReveal();
+              onShowAnswer();
+            }}
             className="mt-4 inline-flex items-center gap-2 rounded-xl bg-lexora-fill px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-lexora-pressed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lexora"
           >
             <Eye aria-hidden="true" className="h-4 w-4" />
